@@ -1,0 +1,37 @@
+# Functional specification
+
+## Objective
+
+Help a worker and the company manager notice a likely forgotten break or
+service end, while preserving Mobilic's existing legal computation and user
+confirmation flows.
+
+## Behaviour
+
+- The company flag is off by default.
+- A work activity can start an opt-in reminder plan.
+- The plan uses the real uninterrupted-work start and the active Mobilic
+  regulation data to derive the legal deadline.
+- Worker reminders are informational and safety-oriented.
+- A manager escalation is an auditable event, not a sanction or an automatic
+  correction.
+- A service-end reminder opens the original end-service flow.
+- A valid new work session cancels stale scheduled events for the prior session.
+- Repeated requests use an idempotency key and do not duplicate events.
+
+## Explicit non-goals
+
+The feature never creates, edits, closes, validates, or deletes a Mobilic
+activity. It never lets a company manager set a legal threshold. It does not
+execute a GraphQL mutation from a lock-screen notification.
+
+## Acceptance criteria
+
+1. Disabled companies produce no intelligent reminder events.
+2. The six-hour synthetic scenario produces reminders at the configured first
+   point, legal-deadline minus 30 minutes, legal-deadline minus 20 minutes,
+   manager escalation, and the legal deadline.
+3. A different regulation deadline is followed without hardcoded six-hour
+   logic.
+4. A valid break or a new work session makes the old plan ineligible.
+5. The original activity and control tests remain the source of truth.
