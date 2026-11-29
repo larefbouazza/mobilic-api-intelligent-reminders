@@ -7,7 +7,7 @@ regulation engine; this module never invents or overrides them.
 """
 
 from dataclasses import dataclass
-from datetime import datetime, time, timedelta
+from datetime import datetime, time, timedelta, timezone as dt_timezone
 from hashlib import sha256
 from typing import Dict, Iterable, List, Optional
 from zoneinfo import ZoneInfo
@@ -86,6 +86,8 @@ def next_local_time(after: datetime, configured_time: str, timezone: str) -> dat
     """Return the next occurrence of a local wall-clock time."""
 
     tz = ZoneInfo(timezone)
+    if after.tzinfo is None:
+        after = after.replace(tzinfo=dt_timezone.utc)
     local_after = after.astimezone(tz)
     target = datetime.combine(
         local_after.date(), _parse_time(configured_time, "configured_time"), tzinfo=tz
@@ -134,9 +136,13 @@ def build_break_reminder_plan(
     decisions = []
     seen = set()
     for kind, due_at, audience in sorted(candidates, key=lambda item: item[1]):
-        if due_at < work_start or due_at in seen:
+        # Two audiences may legitimately receive distinct events at the same
+        # instant (for example the worker's final reminder and the manager's
+        # escalation). Deduplicate only an identical kind/time pair.
+        candidate_key = (kind, due_at)
+        if due_at < work_start or candidate_key in seen:
             continue
-        seen.add(due_at)
+        seen.add(candidate_key)
         decisions.append(
             ReminderDecision(
                 kind=kind,
@@ -170,6 +176,7 @@ def build_service_reminder_plan(
             payload={
                 "requires_confirmation": True,
                 "action": "open_end_service_flow",
+                "work_start": work_start.isoformat(),
                 "driver_safety": "Ne manipulez pas votre téléphone en conduisant.",
             },
         )
@@ -188,6 +195,7 @@ def build_service_reminder_plan(
                 payload={
                     "requires_confirmation": True,
                     "action": "open_end_service_flow",
+                    "work_start": work_start.isoformat(),
                     "driver_safety": "Ne manipulez pas votre téléphone en conduisant.",
                 },
             )

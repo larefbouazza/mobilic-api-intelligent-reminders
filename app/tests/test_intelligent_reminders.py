@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from unittest import TestCase
 
 from app.domain.intelligent_reminders import (
@@ -67,6 +67,7 @@ class TestIntelligentReminders(TestCase):
         )
         self.assertEqual([item.kind for item in plan], ["service_end", "service_end"])
         self.assertTrue(all(item.payload["requires_confirmation"] for item in plan))
+        self.assertTrue(all(item.payload["work_start"] == self.work_start.isoformat() for item in plan))
 
     def test_legal_threshold_cannot_be_configured_by_manager(self):
         config = normalize_config({"legal_limit_hours": 3})
@@ -75,3 +76,11 @@ class TestIntelligentReminders(TestCase):
     def test_invalid_timezone_is_rejected(self):
         with self.assertRaises(ValueError):
             normalize_config({"timezone": "UTC"})
+
+    def test_next_local_time_treats_naive_mobilic_timestamp_as_utc(self):
+        from app.domain.intelligent_reminders import next_local_time
+
+        result = next_local_time(
+            datetime(2026, 3, 29, 6, 30), "09:00", "Europe/Paris"
+        )
+        self.assertEqual(result.astimezone(timezone.utc).isoformat(), "2026-03-29T07:00:00+00:00")
