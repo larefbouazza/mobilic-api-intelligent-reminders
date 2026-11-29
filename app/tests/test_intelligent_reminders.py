@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from unittest import TestCase
 
 from app.domain.intelligent_reminders import (
@@ -7,7 +8,11 @@ from app.domain.intelligent_reminders import (
     build_service_reminder_plan,
     normalize_config,
 )
-from app.services.intelligent_notifications import _actions_for_kind
+from app.services.intelligent_notifications import (
+    _actions_for_kind,
+    _body_for_event,
+    _title_for_event,
+)
 
 
 class TestIntelligentReminders(TestCase):
@@ -67,7 +72,10 @@ class TestIntelligentReminders(TestCase):
             expected_end=datetime(2026, 11, 29, 17, 0),
             reminder_intervals_minutes=[10],
         )
-        self.assertEqual([item.kind for item in plan], ["service_end", "service_end"])
+        self.assertEqual(
+            [item.kind for item in plan],
+            ["service_end", "service_end", "manager_service_end_escalation"],
+        )
         self.assertTrue(all(item.payload["requires_confirmation"] for item in plan))
         self.assertTrue(all(item.payload["work_start"] == self.work_start.isoformat() for item in plan))
 
@@ -75,7 +83,10 @@ class TestIntelligentReminders(TestCase):
         plan = build_service_start_reminder_plan(
             user_id=42, scheduled_start=self.work_start
         )
-        self.assertEqual([item.kind for item in plan], ["service_start"])
+        self.assertEqual(
+            [item.kind for item in plan],
+            ["service_start", "manager_service_start_escalation"],
+        )
         self.assertTrue(plan[0].payload["requires_confirmation"])
 
     def test_legal_threshold_cannot_be_configured_by_manager(self):
@@ -102,7 +113,10 @@ class TestIntelligentReminders(TestCase):
             ["start-break", "remind-break", "already-break"],
         )
         self.assertTrue(all(item["icon"].endswith(".svg") for item in actions))
-        self.assertEqual(_actions_for_kind("manager_break_escalation"), [])
+        self.assertEqual(
+            _actions_for_kind("manager_break_escalation")[0]["title"],
+            "Voir le salarié",
+        )
 
     def test_service_start_notification_exposes_three_choices(self):
         actions = _actions_for_kind("service_start")
@@ -110,3 +124,12 @@ class TestIntelligentReminders(TestCase):
             [item["action"] for item in actions],
             ["start-mission", "start-tour", "not-working"],
         )
+
+    def test_manager_notification_contains_worker_name_and_missing_step(self):
+        event = SimpleNamespace(
+            kind="manager_break_escalation",
+            payload={"audience": "manager", "worker_name": "Mohamed B."},
+        )
+        self.assertIn("Mohamed B.", _title_for_event(event))
+        self.assertIn("Mohamed B.", _body_for_event(event))
+        self.assertIn("pause", _body_for_event(event))

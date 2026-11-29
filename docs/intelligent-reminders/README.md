@@ -12,6 +12,8 @@ authentication, or offline mutation flows.
 - Idempotency keys so a retry cannot create duplicate reminder events.
 - Three optional Web Push icon actions for worker reminders, each opening the
   original Mobilic flow.
+- Manager escalations are addressed to active company administrators and carry
+  the worker name plus a safe link to the manager area.
 - Manager settings and a first audit view in the frontend repository.
 - Reversible migration:
   `migrations/versions/9d1e4f7a2c6b_add_intelligent_notification_foundation.py`.

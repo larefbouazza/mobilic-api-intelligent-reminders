@@ -21,6 +21,12 @@ celery = Celery(
 )
 celery.conf.broker_transport_options = {"visibility_timeout": 7 * 3600}
 celery.conf.worker_eta_task_limit = 10000
+celery.conf.beat_schedule = {
+    "schedule-intelligent-service-start-reminders": {
+        "task": "app.services.intelligent_notifications.schedule_daily_service_start_reminders",
+        "schedule": 300.0,
+    }
+}
 celery.conf.task_routes = {
     "app.helpers.celery.async_export_excel": {"queue": "exports"},
 }

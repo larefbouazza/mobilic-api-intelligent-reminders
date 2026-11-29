@@ -22,6 +22,9 @@ confirmation flows.
   creates a mission without the worker's normal Mobilic flow.
 - A manager escalation is an auditable event, not a sanction or an automatic
   correction.
+- Manager escalations are delivered to the company's active administrators and
+  include the worker's display name and the missing step (service start, break,
+  or service end). A "Voir le salarié" action opens the manager area.
 - A service-end reminder opens the original end-service flow.
 - A valid new work session cancels stale scheduled events for the prior session.
 - Repeated requests use an idempotency key and do not duplicate events.

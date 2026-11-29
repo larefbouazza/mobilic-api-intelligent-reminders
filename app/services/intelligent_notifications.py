@@ -1,6 +1,6 @@
 """Opt-in delivery adapter for the intelligent reminder prototype."""
 
-from datetime import datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from app import app, db
@@ -14,6 +14,9 @@ from app.domain.push_notification import send_push_notification
 from app.helpers.celery import celery
 from app.models.company import Company
 from app.models.employment import Employment
+from app.models.activity import Activity, ActivityType
+from app.models.mission import Mission
+from app.models.user import User
 from app.models.intelligent_notification import (
     IntelligentNotificationEvent,
     IntelligentNotificationSettings,
@@ -21,7 +24,7 @@ from app.models.intelligent_notification import (
 from app.models.regulation_check import RegulationCheck, RegulationCheckType
 from app.domain.regulations_helper import resolve_variables
 from app.domain.regulations import get_default_business
-from sqlalchemy import desc
+from sqlalchemy import desc, or_
 
 
 def get_intelligent_settings(company_id):
@@ -63,15 +66,77 @@ def schedule_break_reminders(
     return decisions
 
 
-def schedule_service_start_reminder(company_id, user_id, scheduled_start):
+def schedule_service_start_reminder(
+    company_id, user_id, scheduled_start, manager_escalation_delay_minutes=30
+):
     """Persist a start-of-day reminder; it never starts a mission itself."""
 
     enabled, _ = get_intelligent_settings(company_id)
     if not enabled:
         return []
-    decisions = build_service_start_reminder_plan(user_id, scheduled_start)
+    decisions = build_service_start_reminder_plan(
+        user_id,
+        scheduled_start,
+        manager_escalation_delay_minutes=manager_escalation_delay_minutes,
+    )
     _persist_decisions(company_id, user_id, decisions)
     return decisions
+
+
+@celery.task()
+def schedule_daily_service_start_reminders(now=None):
+    """Queue today's configurable start reminder for active employees.
+
+    The task is safe to run repeatedly because event idempotency prevents
+    duplicate worker or manager notifications.
+    """
+
+    with app.app_context():
+        now_utc = now or datetime.now(timezone.utc)
+        if now_utc.tzinfo is None:
+            now_utc = now_utc.replace(tzinfo=timezone.utc)
+        queued = 0
+        for settings in IntelligentNotificationSettings.query.filter_by(
+            enabled=True
+        ).all():
+            config = normalize_config(settings.config)
+            local_now = now_utc.astimezone(ZoneInfo(config["timezone"]))
+            if local_now.weekday() not in config["work_days"]:
+                continue
+            scheduled_start = _configured_local_time(
+                local_now,
+                config["start_time"],
+                config["timezone"],
+                0,
+            )
+            if scheduled_start < local_now - timedelta(minutes=5):
+                continue
+            if scheduled_start > local_now + timedelta(minutes=5):
+                continue
+            employments = Employment.query.filter(
+                Employment.company_id == settings.company_id,
+                Employment.user_id.isnot(None),
+                Employment.start_date <= local_now.date(),
+                Employment.dismissed_at.is_(None),
+                or_(
+                    Employment.end_date.is_(None),
+                    Employment.end_date >= local_now.date(),
+                ),
+                Employment.validation_status != "rejected",
+            ).all()
+            seen_users = set()
+            for employment in employments:
+                if employment.user_id in seen_users:
+                    continue
+                seen_users.add(employment.user_id)
+                decisions = schedule_service_start_reminder(
+                    settings.company_id,
+                    employment.user_id,
+                    scheduled_start,
+                    config["manager_escalation_delay_minutes"],
+                )
+                queued += len(decisions)
+        return queued
 
 
 def schedule_intelligent_reminders_for_activity(activity, reception_time=None):
@@ -124,6 +189,7 @@ def schedule_intelligent_reminders_for_activity(activity, reception_time=None):
         work_start=work_start,
         expected_end=expected_end,
         reminder_intervals_minutes=config["reminder_intervals_minutes"],
+        manager_escalation_delay_minutes=config["manager_escalation_delay_minutes"],
     )
     _persist_decisions(company_id, activity.user_id, end_decisions)
     return decisions + end_decisions
@@ -131,32 +197,57 @@ def schedule_intelligent_reminders_for_activity(activity, reception_time=None):
 
 def _persist_decisions(company_id, user_id, decisions):
     for decision in decisions:
-        event = IntelligentNotificationEvent.query.filter_by(
-            idempotency_key=decision.idempotency_key
-        ).one_or_none()
-        if event is not None:
-            continue
-        event = IntelligentNotificationEvent(
-            company_id=company_id,
-            user_id=user_id,
-            kind=decision.kind,
-            status="scheduled",
-            idempotency_key=decision.idempotency_key,
-            scheduled_for=decision.due_at,
-            payload=decision.payload,
-        )
-        db.session.add(event)
-        db.session.flush()
-        due_at = decision.due_at
-        now = datetime.now(tz=due_at.tzinfo) if due_at.tzinfo else datetime.now()
-        eta = max(due_at, now + timedelta(seconds=2))
-        send_intelligent_notification_task.apply_async(args=[event.id], eta=eta)
+        recipient_ids = _recipient_ids_for_decision(company_id, user_id, decision)
+        for recipient_id in recipient_ids:
+            idempotency_key = decision.idempotency_key
+            if recipient_id != user_id:
+                idempotency_key += f":recipient:{recipient_id}"
+            event = IntelligentNotificationEvent.query.filter_by(
+                idempotency_key=idempotency_key
+            ).one_or_none()
+            if event is not None:
+                continue
+            payload = dict(decision.payload or {})
+            payload["worker_user_id"] = user_id
+            worker = User.query.get(user_id)
+            if worker is not None:
+                payload["worker_name"] = worker.display_name
+            event = IntelligentNotificationEvent(
+                company_id=company_id,
+                user_id=recipient_id,
+                kind=decision.kind,
+                status="scheduled",
+                idempotency_key=idempotency_key,
+                scheduled_for=decision.due_at,
+                payload=payload,
+            )
+            db.session.add(event)
+            db.session.flush()
+            due_at = decision.due_at
+            now = datetime.now(tz=due_at.tzinfo) if due_at.tzinfo else datetime.now()
+            eta = max(due_at, now + timedelta(seconds=2))
+            send_intelligent_notification_task.apply_async(args=[event.id], eta=eta)
+
+
+def _recipient_ids_for_decision(company_id, worker_id, decision):
+    if (decision.payload or {}).get("audience") != "manager":
+        return [worker_id]
+    company = Company.query.get(company_id)
+    if company is None:
+        return []
+    return [manager.id for manager in company.get_admins(None, date.today())]
 
 
 def _cancel_stale_plans(company_id, user_id, work_start):
     for event in IntelligentNotificationEvent.query.filter_by(
-        company_id=company_id, user_id=user_id, status="scheduled"
+        company_id=company_id, status="scheduled"
     ).all():
+        event_worker_id = (event.payload or {}).get("worker_user_id", event.user_id)
+        if event_worker_id != user_id:
+            continue
+        if event.kind in {"service_start", "manager_service_start_escalation"}:
+            event.status = "cancelled"
+            continue
         previous_work_start = (event.payload or {}).get("work_start")
         if previous_work_start and previous_work_start != work_start.isoformat():
             event.status = "cancelled"
@@ -247,14 +338,25 @@ def send_intelligent_notification_task(event_id):
             db.session.commit()
             return False
 
-        actions = _actions_for_kind(event.kind)
+        if not _event_is_still_relevant(event):
+            event.status = "cancelled"
+            db.session.commit()
+            return False
+        actions = _actions_for_kind(event.kind, event.id, event.payload or {})
+        is_manager_alert = (event.payload or {}).get("audience") == "manager"
+        notification_url = (
+            "/admin?intelligentReminder=manager&event="
+            + str(event.id)
+            if is_manager_alert
+            else "/app?intelligentReminder=" + str(event.id)
+        )
         sent = send_push_notification(
             user_id=event.user_id,
-            title=_title_for_kind(event.kind),
-            body=_body_for_kind(event.kind),
+            title=_title_for_event(event),
+            body=_body_for_event(event),
             data={
                 "intelligentReminderEventId": event.id,
-                "url": "/app?intelligentReminder=" + str(event.id),
+                "url": notification_url,
                 "actions": actions,
                 **(event.payload or {}),
             },
@@ -279,29 +381,116 @@ def mark_intelligent_notification_responded(event_id):
     return True
 
 
+def _event_is_still_relevant(event):
+    """Avoid sending stale worker/manager alerts after the worker acts."""
+
+    payload = event.payload or {}
+    worker_id = payload.get("worker_user_id")
+    if not worker_id:
+        return True
+    open_activities = (
+        Activity.query.join(Activity.mission)
+        .filter(
+            Mission.company_id == event.company_id,
+            Activity.user_id == worker_id,
+            Activity.end_time.is_(None),
+            Activity.dismissed_at.is_(None),
+            Activity.type.in_(
+                [
+                    ActivityType.DRIVE,
+                    ActivityType.WORK,
+                    ActivityType.SUPPORT,
+                    ActivityType.TRANSFER,
+                ]
+            ),
+        )
+        .all()
+    )
+    if event.kind in {"service_start", "manager_service_start_escalation"}:
+        return not open_activities
+    if event.kind in {"manager_break_escalation", "break_legal_deadline"}:
+        if not open_activities:
+            return False
+        from app.jobs.break_alert import get_uninterrupted_work_start
+
+        expected_work_start = payload.get("work_start")
+        return any(
+            get_uninterrupted_work_start(
+                activity.user, activity.mission, activity.start_time
+            ).isoformat()
+            == expected_work_start
+            for activity in open_activities
+        )
+    if event.kind == "manager_service_end_escalation":
+        return bool(open_activities)
+    return True
+
+
 def _title_for_kind(kind):
     return {
         "service_start": "Rappel de début de service",
+        "manager_service_start_escalation": "Alerte de début de service",
         "break_first": "Rappel de pause",
         "break_second": "Pause à enregistrer",
         "break_final": "Dernier rappel de pause",
         "manager_break_escalation": "Alerte préventive : pause non enregistrée",
         "break_legal_deadline": "Alerte réglementaire à vérifier",
+        "manager_service_end_escalation": "Alerte de fin de service",
     }.get(kind, "Rappel Mobilic")
 
 
 def _body_for_kind(kind):
     return {
         "service_start": "Il est temps de commencer votre service.",
+        "manager_service_start_escalation": "Le salarié n’a pas confirmé le début du service.",
         "break_first": "Il est temps de prendre votre pause.",
         "break_second": "Votre temps de travail continu approche du seuil applicable.",
         "break_final": "Dernier rappel : vérifiez votre pause dès que vous pouvez vous arrêter en sécurité.",
         "manager_break_escalation": "Un salarié n’a pas enregistré de pause ; vérifiez la situation dans Mobilic.",
         "break_legal_deadline": "Le seuil réglementaire est atteint : vérifiez la situation réelle dans Mobilic.",
+        "manager_service_end_escalation": "Le salarié n’a pas confirmé la fin du service.",
     }.get(kind, "Vérifiez votre situation dans Mobilic.")
 
 
-def _actions_for_kind(kind):
+def _title_for_event(event):
+    worker_name = (event.payload or {}).get("worker_name")
+    if (event.payload or {}).get("audience") == "manager" and worker_name:
+        return f"{_title_for_kind(event.kind)} — {worker_name}"
+    return _title_for_kind(event.kind)
+
+
+def _body_for_event(event):
+    payload = event.payload or {}
+    worker_name = payload.get("worker_name", "Le salarié")
+    if event.kind == "manager_service_start_escalation":
+        return f"{worker_name} n’a pas confirmé le début du service prévu à {_time_from_iso(payload.get('scheduled_start'))}."
+    if event.kind in {"manager_break_escalation", "break_legal_deadline"}:
+        return f"{worker_name} n’a pas enregistré de pause. Vérifiez la situation réelle dans Mobilic."
+    if event.kind == "manager_service_end_escalation":
+        return f"{worker_name} n’a pas confirmé la fin du service prévue à {_time_from_iso(payload.get('expected_end'))}."
+    return _body_for_kind(event.kind)
+
+
+def _time_from_iso(value):
+    return value[11:16] if value and len(value) >= 16 else "l’heure prévue"
+
+
+def _actions_for_kind(kind, event_id=None, payload=None):
+    payload = payload or {}
+    if kind in {
+        "manager_service_start_escalation",
+        "manager_break_escalation",
+        "manager_service_end_escalation",
+    }:
+        return [
+            {
+                "action": "view-worker",
+                "title": "Voir le salarié",
+                "icon": "/notifications/manager-view.svg",
+                "url": "/admin?intelligentReminder=manager&event="
+                + str(event_id or ""),
+            }
+        ]
     if kind == "service_start":
         return [
             {

@@ -26,6 +26,7 @@ DEFAULT_CONFIG = {
 
 REMINDER_KINDS = {
     "service_start",
+    "manager_service_start_escalation",
     "break_first",
     "break_second",
     "break_final",
@@ -160,10 +161,14 @@ def build_break_reminder_plan(
     return decisions
 
 
-def build_service_start_reminder_plan(user_id: int, scheduled_start: datetime) -> List[ReminderDecision]:
-    """Build a start-of-day proposal without starting a mission automatically."""
+def build_service_start_reminder_plan(
+    user_id: int,
+    scheduled_start: datetime,
+    manager_escalation_delay_minutes: int = 30,
+) -> List[ReminderDecision]:
+    """Build worker and manager start proposals without starting a mission."""
 
-    return [
+    decisions = [
         ReminderDecision(
             kind="service_start",
             due_at=scheduled_start,
@@ -174,9 +179,29 @@ def build_service_start_reminder_plan(user_id: int, scheduled_start: datetime) -
                 "requires_confirmation": True,
                 "action": "open_start_service_flow",
                 "driver_safety": "Ne manipulez pas votre téléphone en conduisant.",
+                "audience": "worker",
             },
         )
     ]
+    manager_due_at = scheduled_start + timedelta(
+        minutes=int(manager_escalation_delay_minutes)
+    )
+    decisions.append(
+        ReminderDecision(
+            kind="manager_service_start_escalation",
+            due_at=manager_due_at,
+            idempotency_key=build_idempotency_key(
+                user_id, scheduled_start, "manager_service_start_escalation"
+            ),
+            payload={
+                "requires_confirmation": True,
+                "audience": "manager",
+                "scheduled_start": scheduled_start.isoformat(),
+                "driver_safety": "Ne manipulez pas votre téléphone en conduisant.",
+            },
+        )
+    )
+    return decisions
 
 
 def build_service_reminder_plan(
@@ -184,6 +209,7 @@ def build_service_reminder_plan(
     work_start: datetime,
     expected_end: datetime,
     reminder_intervals_minutes: Iterable[int],
+    manager_escalation_delay_minutes: int = 30,
 ) -> List[ReminderDecision]:
     """Build end-of-service reminders without closing a mission automatically."""
 
@@ -195,6 +221,7 @@ def build_service_reminder_plan(
             payload={
                 "requires_confirmation": True,
                 "action": "open_end_service_flow",
+                "audience": "worker",
                 "work_start": work_start.isoformat(),
                 "driver_safety": "Ne manipulez pas votre téléphone en conduisant.",
             },
@@ -214,11 +241,31 @@ def build_service_reminder_plan(
                 payload={
                     "requires_confirmation": True,
                     "action": "open_end_service_flow",
+                    "audience": "worker",
                     "work_start": work_start.isoformat(),
                     "driver_safety": "Ne manipulez pas votre téléphone en conduisant.",
                 },
             )
         )
+    manager_due_at = expected_end + timedelta(
+        minutes=int(manager_escalation_delay_minutes)
+    )
+    decisions.append(
+        ReminderDecision(
+            kind="manager_service_end_escalation",
+            due_at=manager_due_at,
+            idempotency_key=build_idempotency_key(
+                user_id, work_start, "manager_service_end_escalation"
+            ),
+            payload={
+                "requires_confirmation": True,
+                "audience": "manager",
+                "expected_end": expected_end.isoformat(),
+                "work_start": work_start.isoformat(),
+                "driver_safety": "Ne manipulez pas votre téléphone en conduisant.",
+            },
+        )
+    )
     return decisions
 
 
