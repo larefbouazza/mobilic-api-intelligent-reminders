@@ -235,7 +235,7 @@ def send_intelligent_notification_task(event_id):
             db.session.commit()
             return False
 
-        action = _action_for_kind(event.kind)
+        actions = _actions_for_kind(event.kind)
         sent = send_push_notification(
             user_id=event.user_id,
             title=_title_for_kind(event.kind),
@@ -243,7 +243,7 @@ def send_intelligent_notification_task(event_id):
             data={
                 "intelligentReminderEventId": event.id,
                 "url": "/app?intelligentReminder=" + str(event.id),
-                "actions": [action] if action else [],
+                "actions": actions,
                 **(event.payload or {}),
             },
         )
@@ -287,11 +287,52 @@ def _body_for_kind(kind):
     }.get(kind, "Vérifiez votre situation dans Mobilic.")
 
 
-def _action_for_kind(kind):
-    if kind.startswith("break"):
-        return {
-            "action": "open-break-flow",
-            "title": "Ouvrir Mobilic",
-            "url": "/app?intelligentReminder=break",
-        }
-    return None
+def _actions_for_kind(kind):
+    if kind in {
+        "break_first",
+        "break_second",
+        "break_final",
+        "break_legal_deadline",
+    }:
+        return [
+            {
+                "action": "start-break",
+                "title": "Commencer ma pause",
+                "icon": "/notifications/pause-start.svg",
+                "url": "/app?intelligentReminder=break&action=start",
+            },
+            {
+                "action": "remind-break",
+                "title": "Me rappeler plus tard",
+                "icon": "/notifications/pause-later.svg",
+                "url": "/app?intelligentReminder=break&action=remind",
+            },
+            {
+                "action": "already-break",
+                "title": "J’ai déjà pris ma pause",
+                "icon": "/notifications/pause-done.svg",
+                "url": "/app?intelligentReminder=break&action=already",
+            },
+        ]
+    if kind == "service_end":
+        return [
+            {
+                "action": "end-service",
+                "title": "Terminer mon service",
+                "icon": "/notifications/service-end.svg",
+                "url": "/app?intelligentReminder=service-end&action=end",
+            },
+            {
+                "action": "continue-service",
+                "title": "Je travaille encore",
+                "icon": "/notifications/service-continue.svg",
+                "url": "/app?intelligentReminder=service-end&action=continue",
+            },
+            {
+                "action": "remind-service",
+                "title": "Me rappeler dans 10 min",
+                "icon": "/notifications/service-later.svg",
+                "url": "/app?intelligentReminder=service-end&action=remind",
+            },
+        ]
+    return []

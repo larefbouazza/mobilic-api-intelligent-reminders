@@ -6,6 +6,7 @@ from app.domain.intelligent_reminders import (
     build_service_reminder_plan,
     normalize_config,
 )
+from app.services.intelligent_notifications import _actions_for_kind
 
 
 class TestIntelligentReminders(TestCase):
@@ -84,3 +85,13 @@ class TestIntelligentReminders(TestCase):
             datetime(2026, 3, 29, 6, 30), "09:00", "Europe/Paris"
         )
         self.assertEqual(result.astimezone(timezone.utc).isoformat(), "2026-03-29T07:00:00+00:00")
+
+    def test_break_notification_exposes_three_icon_actions(self):
+        actions = _actions_for_kind("break_first")
+        self.assertEqual(len(actions), 3)
+        self.assertEqual(
+            [item["action"] for item in actions],
+            ["start-break", "remind-break", "already-break"],
+        )
+        self.assertTrue(all(item["icon"].endswith(".svg") for item in actions))
+        self.assertEqual(_actions_for_kind("manager_break_escalation"), [])

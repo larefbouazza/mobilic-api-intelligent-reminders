@@ -10,7 +10,8 @@ authentication, or offline mutation flows.
 - A deterministic scheduling engine in `app/domain/intelligent_reminders.py`.
 - Company-scoped settings and an auditable event table.
 - Idempotency keys so a retry cannot create duplicate reminder events.
-- Optional Web Push actions that open the original Mobilic flow.
+- Three optional Web Push icon actions for worker reminders, each opening the
+  original Mobilic flow.
 - Manager settings and a first audit view in the frontend repository.
 - Reversible migration:
   `migrations/versions/9d1e4f7a2c6b_add_intelligent_notification_foundation.py`.

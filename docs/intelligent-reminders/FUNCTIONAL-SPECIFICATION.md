@@ -13,6 +13,9 @@ confirmation flows.
 - The plan uses the real uninterrupted-work start and the active Mobilic
   regulation data to derive the legal deadline.
 - Worker reminders are informational and safety-oriented.
+- Worker break reminders expose three pressable actions: start the break,
+  remind later, or confirm that the break was already taken. Each action has a
+  title, a same-colour icon asset, and a safe Mobilic deep link.
 - A manager escalation is an auditable event, not a sanction or an automatic
   correction.
 - A service-end reminder opens the original end-service flow.
