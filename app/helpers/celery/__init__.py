@@ -22,9 +22,13 @@ celery = Celery(
 celery.conf.broker_transport_options = {"visibility_timeout": 7 * 3600}
 celery.conf.worker_eta_task_limit = 10000
 celery.conf.beat_schedule = {
+    "deliver-due-intelligent-reminders": {
+        "task": "app.services.intelligent_notifications.deliver_due_intelligent_reminders",
+        "schedule": 60.0,
+    },
     "schedule-intelligent-service-start-reminders": {
         "task": "app.services.intelligent_notifications.schedule_daily_service_start_reminders",
-        "schedule": 300.0,
+        "schedule": 60.0,
     }
 }
 celery.conf.task_routes = {

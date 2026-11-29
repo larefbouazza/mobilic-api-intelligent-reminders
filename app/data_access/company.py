@@ -672,7 +672,17 @@ class CompanyOutput(BaseSQLAlchemyObjectType):
         from app.models.intelligent_notification import IntelligentNotificationEvent
 
         return (
-            IntelligentNotificationEvent.query.filter_by(company_id=self.id)
+            IntelligentNotificationEvent.query.filter_by(
+                company_id=self.id, user_id=current_user.id
+            )
+            .filter(
+                IntelligentNotificationEvent.kind.in_((
+                    "manager_service_start_escalation",
+                    "manager_break_escalation",
+                    "manager_service_end_escalation",
+                )),
+                IntelligentNotificationEvent.status.in_(("sent", "delivery_unavailable")),
+            )
             .order_by(IntelligentNotificationEvent.scheduled_for.desc())
             .limit(100)
             .all()

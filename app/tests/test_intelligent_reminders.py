@@ -1,6 +1,15 @@
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest import TestCase
+from unittest.mock import patch
+
+from app import app, db
+from app.models.intelligent_notification import (
+    IntelligentNotificationEvent,
+    IntelligentNotificationSettings,
+)
+from app.seed import CompanyFactory, UserFactory
+from app.tests import BaseTest, test_post_graphql
 
 from app.domain.intelligent_reminders import (
     build_break_reminder_plan,
@@ -12,6 +21,8 @@ from app.services.intelligent_notifications import (
     _actions_for_kind,
     _body_for_event,
     _title_for_event,
+    schedule_daily_service_start_reminders,
+    send_intelligent_notification_task,
 )
 
 
@@ -133,3 +144,82 @@ class TestIntelligentReminders(TestCase):
         self.assertIn("Mohamed B.", _title_for_event(event))
         self.assertIn("Mohamed B.", _body_for_event(event))
         self.assertIn("pause", _body_for_event(event))
+
+
+class TestManagerReminderFlow(BaseTest):
+    def test_named_alert_is_visible_only_to_the_manager_after_due_delivery(self):
+        with app.app_context():
+            company = CompanyFactory.create()
+            manager = UserFactory.create(
+                post__company=company, post__has_admin_rights=True
+            )
+            worker = UserFactory.create(
+                first_name="Camille", last_name="Test",
+                post__company=company,
+            )
+            former_manager = UserFactory.create(
+                post__company=company,
+                post__has_admin_rights=True,
+                post__end_date=date.today() - timedelta(days=1),
+            )
+            other_manager = UserFactory.create(
+                post__company=CompanyFactory.create(), post__has_admin_rights=True
+            )
+            db.session.add(
+                IntelligentNotificationSettings(
+                    company_id=company.id, enabled=True, config={"start_time": "07:00"}
+                )
+            )
+            db.session.commit()
+
+            start = datetime(2026, 11, 30, 6, tzinfo=timezone.utc)
+            schedule_daily_service_start_reminders(now=start)
+            schedule_daily_service_start_reminders(now=start + timedelta(minutes=1))
+            alerts = IntelligentNotificationEvent.query.filter_by(
+                kind="manager_service_start_escalation"
+            ).all()
+            matching = [
+                item for item in alerts
+                if item.payload["worker_user_id"] == worker.id
+            ]
+            self.assertEqual([item.user_id for item in matching], [manager.id])
+            self.assertNotIn(former_manager.id, {item.user_id for item in alerts})
+            event = matching[0]
+            event.scheduled_for = datetime.now(timezone.utc) - timedelta(minutes=1)
+            db.session.commit()
+
+            with patch(
+                "app.services.intelligent_notifications.send_push_notification",
+                return_value=False,
+            ) as push:
+                self.assertFalse(send_intelligent_notification_task(event.id))
+                self.assertFalse(send_intelligent_notification_task(event.id))
+                push.assert_called_once()
+                self.assertEqual(push.call_args.kwargs["user_id"], manager.id)
+                self.assertIn(worker.display_name, push.call_args.kwargs["body"])
+                self.assertIn("tab=preventive-alerts", push.call_args.kwargs["data"]["url"])
+
+            query = """
+              query Alerts($id: Int!, $companyIds: [Int]) {
+                user(id: $id) {
+                  adminedCompanies(companyIds: $companyIds) {
+                    preventiveAlerts { id kind status payload }
+                  }
+                }
+              }
+            """
+            for user in [manager, worker, other_manager]:
+                response = test_post_graphql(
+                    query,
+                    mock_authentication_with_user=user,
+                    variables={"id": user.id, "companyIds": [company.id]},
+                )
+                self.assertEqual(response.status_code, 200)
+                companies = response.json["data"]["user"]["adminedCompanies"]
+                if user.id == manager.id:
+                    visible = companies[0]["preventiveAlerts"]
+                    self.assertEqual(len(visible), 1)
+                    self.assertEqual(visible[0]["payload"]["worker_name"], worker.display_name)
+                    self.assertEqual(visible[0]["status"], "delivery_unavailable")
+                else:
+                    self.assertEqual(companies, [])

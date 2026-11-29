@@ -50,6 +50,13 @@ The full upstream suite is run with the same variables and `flask test`.
 4. Enable for one synthetic company first and inspect the audit events.
 5. Confirm that the employee still validates the original activity flow.
 
+Run one Celery beat process (`clock` in the Procfile) and at least one Celery
+worker. Beat schedules start reminders and periodically dispatches events that
+are due in PostgreSQL. An alert remains visible to its intended active
+company manager if the recipient has no reachable Web Push subscription.
+The integration test uses synthetic accounts in two companies and a mocked
+push transport.
+
 ## Current status and boundaries
 
 The deterministic engine, storage model, audit trail, settings UI, frontend

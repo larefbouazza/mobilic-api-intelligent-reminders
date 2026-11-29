@@ -10,7 +10,7 @@ logger = logging.getLogger(__name__)
 
 
 def send_push_notification(
-    user_id, title, body, data=None, subscriptions=None
+    user_id, title, body, data=None, subscriptions=None, *, commit_expired_subscriptions=True
 ):
     """Returns True if at least one push was sent successfully."""
     if subscriptions is None:
@@ -66,6 +66,7 @@ def send_push_notification(
     if expired:
         for sub in expired:
             db.session.delete(sub)
-        db.session.commit()
+        if commit_expired_subscriptions:
+            db.session.commit()
 
     return success

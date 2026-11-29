@@ -178,6 +178,7 @@ def build_service_start_reminder_plan(
             payload={
                 "requires_confirmation": True,
                 "action": "open_start_service_flow",
+                "scheduled_start": scheduled_start.isoformat(),
                 "driver_safety": "Ne manipulez pas votre téléphone en conduisant.",
                 "audience": "worker",
             },
