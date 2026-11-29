@@ -1,0 +1,77 @@
+from datetime import datetime, timedelta
+from unittest import TestCase
+
+from app.domain.intelligent_reminders import (
+    build_break_reminder_plan,
+    build_service_reminder_plan,
+    normalize_config,
+)
+
+
+class TestIntelligentReminders(TestCase):
+    def setUp(self):
+        self.work_start = datetime(2026, 11, 29, 7, 0)
+        self.first_break = datetime(2026, 11, 29, 12, 0)
+        self.legal_deadline = datetime(2026, 11, 29, 13, 0)
+
+    def test_default_six_hour_deadline_matches_requested_escalation(self):
+        plan = build_break_reminder_plan(
+            user_id=42,
+            work_start=self.work_start,
+            first_reminder_at=self.first_break,
+            legal_deadline=self.legal_deadline,
+        )
+        self.assertEqual(
+            [item.kind for item in plan],
+            [
+                "break_first",
+                "break_second",
+                "break_final",
+                "manager_break_escalation",
+                "break_legal_deadline",
+            ],
+        )
+        self.assertEqual(plan[1].due_at, datetime(2026, 11, 29, 12, 30))
+        self.assertEqual(plan[2].due_at, datetime(2026, 11, 29, 12, 40))
+        self.assertEqual(plan[-1].due_at, self.legal_deadline)
+
+    def test_legal_deadline_is_an_input_not_a_hardcoded_six_hours(self):
+        deadline = self.work_start + timedelta(hours=4)
+        plan = build_break_reminder_plan(
+            user_id=42,
+            work_start=self.work_start,
+            first_reminder_at=datetime(2026, 11, 29, 10, 0),
+            legal_deadline=deadline,
+        )
+        self.assertEqual(plan[-1].due_at, deadline)
+        self.assertLess(plan[-1].due_at, self.work_start + timedelta(hours=6))
+
+    def test_valid_break_cancels_the_previous_plan(self):
+        self.assertEqual(
+            build_break_reminder_plan(
+                user_id=42,
+                work_start=self.work_start,
+                first_reminder_at=self.first_break,
+                legal_deadline=self.legal_deadline,
+                has_valid_break=True,
+            ),
+            [],
+        )
+
+    def test_service_end_never_closes_the_service(self):
+        plan = build_service_reminder_plan(
+            user_id=42,
+            work_start=self.work_start,
+            expected_end=datetime(2026, 11, 29, 17, 0),
+            reminder_intervals_minutes=[10],
+        )
+        self.assertEqual([item.kind for item in plan], ["service_end", "service_end"])
+        self.assertTrue(all(item.payload["requires_confirmation"] for item in plan))
+
+    def test_legal_threshold_cannot_be_configured_by_manager(self):
+        config = normalize_config({"legal_limit_hours": 3})
+        self.assertNotIn("legal_limit_hours", config)
+
+    def test_invalid_timezone_is_rejected(self):
+        with self.assertRaises(ValueError):
+            normalize_config({"timezone": "UTC"})

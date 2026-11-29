@@ -15,6 +15,7 @@ celery = Celery(
     include=[
         "app.jobs.break_alert",
         "app.jobs.notification_campaign",
+        "app.services.intelligent_notifications",
         "app.jobs.emails.third_party_sync",
     ],
 )
