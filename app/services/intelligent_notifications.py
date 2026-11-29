@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 from app import app, db
 from app.domain.intelligent_reminders import (
     build_break_reminder_plan,
+    build_service_start_reminder_plan,
     build_service_reminder_plan,
     normalize_config,
 )
@@ -58,6 +59,17 @@ def schedule_break_reminders(
         has_valid_break=has_valid_break,
     )
     _cancel_stale_plans(company_id, user_id, work_start)
+    _persist_decisions(company_id, user_id, decisions)
+    return decisions
+
+
+def schedule_service_start_reminder(company_id, user_id, scheduled_start):
+    """Persist a start-of-day reminder; it never starts a mission itself."""
+
+    enabled, _ = get_intelligent_settings(company_id)
+    if not enabled:
+        return []
+    decisions = build_service_start_reminder_plan(user_id, scheduled_start)
     _persist_decisions(company_id, user_id, decisions)
     return decisions
 
@@ -166,7 +178,7 @@ def _legal_deadline_for_activity(activity, work_start):
     )
     if business is None:
         business = get_default_business()
-    if business is None or not check.variables:
+    if business is None:
         return None
     check = (
         RegulationCheck.query.filter(
@@ -269,6 +281,7 @@ def mark_intelligent_notification_responded(event_id):
 
 def _title_for_kind(kind):
     return {
+        "service_start": "Rappel de début de service",
         "break_first": "Rappel de pause",
         "break_second": "Pause à enregistrer",
         "break_final": "Dernier rappel de pause",
@@ -279,6 +292,7 @@ def _title_for_kind(kind):
 
 def _body_for_kind(kind):
     return {
+        "service_start": "Il est temps de commencer votre service.",
         "break_first": "Il est temps de prendre votre pause.",
         "break_second": "Votre temps de travail continu approche du seuil applicable.",
         "break_final": "Dernier rappel : vérifiez votre pause dès que vous pouvez vous arrêter en sécurité.",
@@ -288,6 +302,27 @@ def _body_for_kind(kind):
 
 
 def _actions_for_kind(kind):
+    if kind == "service_start":
+        return [
+            {
+                "action": "start-mission",
+                "title": "Commencer une mission",
+                "icon": "/notifications/service-start.svg",
+                "url": "/app?intelligentReminder=service-start&action=mission",
+            },
+            {
+                "action": "start-tour",
+                "title": "Démarrer une tournée",
+                "icon": "/notifications/service-tour.svg",
+                "url": "/app?intelligentReminder=service-start&action=tour",
+            },
+            {
+                "action": "not-working",
+                "title": "Je ne travaille pas aujourd’hui",
+                "icon": "/notifications/service-off.svg",
+                "url": "/app?intelligentReminder=service-start&action=off",
+            },
+        ]
     if kind in {
         "break_first",
         "break_second",

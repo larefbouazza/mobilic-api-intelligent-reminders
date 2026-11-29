@@ -7,7 +7,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 def _default_intelligent_notification_config():
     return {
         "timezone": "Europe/Paris",
-        "start_time": "08:00",
+        "start_time": "07:00",
         "end_time": "17:00",
         "break_reminder_time": "12:00",
         "break_duration_minutes": 60,

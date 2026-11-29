@@ -3,6 +3,7 @@ from unittest import TestCase
 
 from app.domain.intelligent_reminders import (
     build_break_reminder_plan,
+    build_service_start_reminder_plan,
     build_service_reminder_plan,
     normalize_config,
 )
@@ -70,6 +71,13 @@ class TestIntelligentReminders(TestCase):
         self.assertTrue(all(item.payload["requires_confirmation"] for item in plan))
         self.assertTrue(all(item.payload["work_start"] == self.work_start.isoformat() for item in plan))
 
+    def test_service_start_is_a_confirmation_proposal(self):
+        plan = build_service_start_reminder_plan(
+            user_id=42, scheduled_start=self.work_start
+        )
+        self.assertEqual([item.kind for item in plan], ["service_start"])
+        self.assertTrue(plan[0].payload["requires_confirmation"])
+
     def test_legal_threshold_cannot_be_configured_by_manager(self):
         config = normalize_config({"legal_limit_hours": 3})
         self.assertNotIn("legal_limit_hours", config)
@@ -95,3 +103,10 @@ class TestIntelligentReminders(TestCase):
         )
         self.assertTrue(all(item["icon"].endswith(".svg") for item in actions))
         self.assertEqual(_actions_for_kind("manager_break_escalation"), [])
+
+    def test_service_start_notification_exposes_three_choices(self):
+        actions = _actions_for_kind("service_start")
+        self.assertEqual(
+            [item["action"] for item in actions],
+            ["start-mission", "start-tour", "not-working"],
+        )

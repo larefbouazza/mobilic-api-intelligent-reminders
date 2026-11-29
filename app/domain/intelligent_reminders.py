@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 
 DEFAULT_CONFIG = {
     "timezone": "Europe/Paris",
-    "start_time": "08:00",
+    "start_time": "07:00",
     "end_time": "17:00",
     "break_reminder_time": "12:00",
     "break_duration_minutes": 60,
@@ -158,6 +158,25 @@ def build_break_reminder_plan(
             )
         )
     return decisions
+
+
+def build_service_start_reminder_plan(user_id: int, scheduled_start: datetime) -> List[ReminderDecision]:
+    """Build a start-of-day proposal without starting a mission automatically."""
+
+    return [
+        ReminderDecision(
+            kind="service_start",
+            due_at=scheduled_start,
+            idempotency_key=build_idempotency_key(
+                user_id, scheduled_start, "service_start"
+            ),
+            payload={
+                "requires_confirmation": True,
+                "action": "open_start_service_flow",
+                "driver_safety": "Ne manipulez pas votre téléphone en conduisant.",
+            },
+        )
+    ]
 
 
 def build_service_reminder_plan(
