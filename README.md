@@ -1,6 +1,13 @@
-# API Mobilic
+# Tokrize Temps Pro API
 
-Dépôt de code du back de la startup d'état **Mobilic** incubée à la Fabrique Numérique du Ministère de la Transition Écologique.
+Backend indépendant de Tokrize Temps Pro, dérivé du projet open source Mobilic.
+Les licences et mentions de droits d'auteur d'origine sont conservées. Ce dépôt
+ne constitue pas un service de l'État ni une intégration au service officiel.
+
+Pour tester les comptes salarié/gestionnaire et les alertes dans une base locale
+isolée, consulter le [guide du pilote complet](https://github.com/larefbouazza/mobilic-intelligent-reminders/blob/main/docs/intelligent-reminders/PILOT.md).
+Les scripts `scripts/seed_tokrize_pilot.py` et `scripts/check_tokrize_pilot.py`
+créent et vérifient uniquement des données synthétiques locales.
 
 > Review apps (déploiement d'une PR sur Scalingo) : voir [`docs/review-apps.md`](docs/review-apps.md).
 
