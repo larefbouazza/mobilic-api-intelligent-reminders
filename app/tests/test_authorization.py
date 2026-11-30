@@ -1,5 +1,5 @@
 from datetime import datetime, timedelta, date
-from unittest import TestCase, expectedFailure
+from unittest import TestCase
 
 from flask.ctx import AppContext
 from freezegun import freeze_time
@@ -254,7 +254,6 @@ class TestAuthorizationErrorLeak(BaseTest):
         self.company = CompanyFactory.create()
         self.user = UserFactory.create(post__company=self.company)
 
-    @expectedFailure
     def test_log_activity_on_missing_mission_does_not_leak_python_error(self):
         """AE2 [Medium] with_authorization_policy leaks a raw AttributeError/NoneType on a non-existent target."""
         response = make_authenticated_request(
@@ -298,6 +297,10 @@ PUBLIC_ENDPOINTS = {
     "private:mutation.auth.agentConnectLogin",
     "private:mutation.account.requestResetPassword",
     "private:mutation.signUp.user",
+    # These two invitation-token endpoints must be usable before the invited
+    # employee has an authenticated Tokrize account session.
+    "private:query.clientEmploymentLink",
+    "private:mutation.generateEmploymentToken",
 }
 
 _SCALAR_LITERALS = {
@@ -421,7 +424,6 @@ class TestEndpointAuthCoverage(BaseTest):
                 untestable.append((key, "only validation errors"))
         return violations, untestable
 
-    @expectedFailure
     def test_all_endpoints_reject_unauthenticated_access(self):
         all_violations, all_untestable = [], []
         for label, schema, poster in [

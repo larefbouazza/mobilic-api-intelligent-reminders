@@ -329,6 +329,8 @@ def check_actor_can_edit_activity(actor, activity):
 def check_actor_can_log_without_mission_validation(actor, mission_user_tuple):
     mission = mission_user_tuple.get("mission")
     user = mission_user_tuple.get("user") or actor
+    if not mission:
+        return False
     check_company_id_against_scope(mission.company_id)
     return (
         mission

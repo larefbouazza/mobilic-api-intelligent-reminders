@@ -69,7 +69,7 @@ app.config.update({"COMPRESS_MIN_SIZE": 100})
 app.config.update(
     {
         "APISPEC_SPEC": APISpec(
-            title="Mobilic",
+            title="Tokrize Temps Pro",
             version="v1",
             openapi_version="3.0.0",
             plugins=[MarshmallowPlugin()],
@@ -100,7 +100,7 @@ if app.config["ECHO_DB_QUERIES"]:
 
 Migrate(app, db)
 
-CORS(app)
+CORS(app, origins=app.config["CORS_ORIGINS"], supports_credentials=True)
 
 from app.helpers.graphql import CustomGraphQLView, SafeGraphQLBackend
 from app.controllers import (

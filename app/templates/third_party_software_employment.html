@@ -2,15 +2,15 @@
 {% import 'button.html' as button %}
 
 {% block subject %}
-Demande d'accès à votre compte Mobilic
+Demande d'accès à votre compte Tokrize
 {% endblock %}
 
 {% block body %}
     <p>Bonjour{% if first_name %} {{first_name | capitalize }}{% endif %},</p>
     {% if employment_already_exists %}
-        <p>Le logiciel {{software_name}} demande des droits d'accès à votre compte Mobilic, rattaché à l'entreprise <strong>{{company_name | upper}}</strong>.</p>
+        <p>Le logiciel {{software_name}} demande des droits d'accès à votre compte Tokrize, rattaché à l'entreprise <strong>{{company_name | upper}}</strong>.</p>
     {% else %}
-        <p>Le logiciel {{software_name}} demande des droits d'accès à votre compte Mobilic, pour le compte de l'entreprise <strong>{{company_name | upper}}</strong>.</p>
+        <p>Le logiciel {{software_name}} demande des droits d'accès à votre compte Tokrize, pour le compte de l'entreprise <strong>{{company_name | upper}}</strong>.</p>
     {% endif %}
     <p>Une validation de votre part est requise.</p>
     {{button.button("Valider l'accès", validation_link)}}

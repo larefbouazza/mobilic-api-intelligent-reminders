@@ -515,6 +515,7 @@ class NonPublicQuery(graphene.ObjectType):
         description="Interrogation de l'API SIRENE pour récupérer la liste des établissements associés à un SIREN",
     )
 
+    @require_auth
     def resolve_siren_info(self, info, siren):
         all_siren_info = siren_api_client.get_siren_info(siren)
         (

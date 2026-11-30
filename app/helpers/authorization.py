@@ -91,6 +91,8 @@ def with_authorization_policy(
                     target = get_target_from_args(*args, **kwargs)
                 except:
                     raise AuthorizationError(error_message)
+                if target is None:
+                    raise AuthorizationError(error_message)
                 if not authorization_rule(current_user, target):
                     raise AuthorizationError(error_message)
 
@@ -98,6 +100,8 @@ def with_authorization_policy(
 
             if rule_requires_target and get_target_from_return_value:
                 target = get_target_from_return_value(value)
+                if target is None:
+                    raise AuthorizationError(error_message)
                 if not authorization_rule(current_user, target):
                     raise AuthorizationError(error_message)
             return value

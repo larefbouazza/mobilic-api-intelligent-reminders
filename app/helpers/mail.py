@@ -13,9 +13,9 @@ from app.helpers.time import to_tz
 from app.helpers.mail_type import EmailType
 from config import MOBILIC_ENV
 
-CONTACT_ADDRESS = "contact@mobilic.beta.gouv.fr"
-SENDER_ADDRESS = "nepasrepondre@mobilic.beta.gouv.fr"
-SENDER_NAME = "Mobilic"
+CONTACT_ADDRESS = app.config["MAIL_CONTACT_ADDRESS"]
+SENDER_ADDRESS = app.config["MAIL_SENDER_ADDRESS"]
+SENDER_NAME = app.config["MAIL_SENDER_NAME"]
 
 
 MAILJET_API_REQUEST_TIMEOUT = 10
@@ -142,6 +142,7 @@ class MailjetMessage:
         payload["To"] = [{"Email": self.actual_recipient}]
         if self.add_sender:
             payload["From"] = {"Email": SENDER_ADDRESS, "Name": SENDER_NAME}
+            payload["ReplyTo"] = {"Email": CONTACT_ADDRESS, "Name": SENDER_NAME}
         if self.subject:
             payload["Subject"] = self.subject
         if self.attachment:
@@ -405,19 +406,19 @@ class Mailer:
         company_name = employment.company.name
         if scheduled_reminder:
             subject = (
-                "Finalisez votre inscription sur Mobilic en quelques clics 🚀"
+                "Finalisez votre inscription sur Tokrize en quelques clics 🚀"
             )
         else:
             subject = (
                 f"{'Rappel : ' if reminder else ''}"
-                f"Votre entreprise {company_name} vous invite à rejoindre Mobilic."
+                f"Votre entreprise {company_name} vous invite à rejoindre Tokrize."
             )
 
         android_install_link = Markup(
-            "https://www.youtube.com/watch?v=-UlsFtkAw54&ab_channel=Mobilic"
+            f"{app.config['FRONTEND_URL']}/resources/driver"
         )
         iphone_install_link = Markup(
-            "https://www.youtube.com/watch?v=oVhRVnZ1dVk&ab_channel=Mobilic"
+            f"{app.config['FRONTEND_URL']}/resources/driver"
         )
 
         return Mailer._create_message_from_flask_template(
@@ -497,9 +498,9 @@ class Mailer:
             self._create_message_from_flask_template(
                 "account_activation_email.html",
                 subject=(
-                    "Activez votre compte Mobilic"
+                    "Activez votre compte Tokrize"
                     if create_account
-                    else "Confirmez l'adresse email de votre compte Mobilic"
+                    else "Confirmez l'adresse email de votre compte Tokrize"
                 ),
                 type_=EmailType.ACCOUNT_ACTIVATION,
                 user=user,
@@ -518,7 +519,7 @@ class Mailer:
         self._send_single(
             self._create_message_from_flask_template(
                 "company_creation_email.html",
-                subject=f"L'entreprise {company.name} est créée sur Mobilic !",
+                subject=f"L'entreprise {company.name} est créée sur Tokrize !",
                 user=user,
                 type_=EmailType.COMPANY_CREATION,
                 first_name=user.first_name,
@@ -534,7 +535,7 @@ class Mailer:
 
     def send_companies_creation_email(self, companies, siren, user):
         subject = (
-            f"{len(companies)} entreprises ont bien été créées sur Mobilic !"
+            f"{len(companies)} entreprises ont bien été créées sur Tokrize !"
         )
         self._send_single(
             self._create_message_from_flask_template(
@@ -580,7 +581,7 @@ class Mailer:
             self._send_single(
                 self._create_message_from_flask_template(
                     "detachment_request_email.html",
-                    subject=f"Demande de détachement de {employee_name} du compte Mobilic de votre entreprise",
+                    subject=f"Demande de détachement de {employee_name} du compte Tokrize de votre entreprise",
                     type_=EmailType.DETACHMENT_REQUEST,
                     user=admin,
                     employee_name=employee_name,
@@ -603,7 +604,7 @@ class Mailer:
             self._send_single(
                 self._create_message_from_flask_template(
                     "detachment_relance_email.html",
-                    subject=f"Relance : détachement de {employee_name} du compte Mobilic de votre entreprise",
+                    subject=f"Relance : détachement de {employee_name} du compte Tokrize de votre entreprise",
                     type_=EmailType.DETACHMENT_RELANCE,
                     user=admin,
                     employee_name=employee_name,
@@ -618,7 +619,7 @@ class Mailer:
         self._send_single(
             self._create_message_from_flask_template(
                 "employment_terminated_email.html",
-                subject=f"Compte Mobilic détaché de l'entreprise {employment.company.name}",
+                subject=f"Compte Tokrize détaché de l'entreprise {employment.company.name}",
                 type_=EmailType.EMPLOYMENT_TERMINATED,
                 user=employment.user,
                 company_name=employment.company.name,
@@ -632,7 +633,7 @@ class Mailer:
         self._send_single(
             self._create_message_from_flask_template(
                 "reattachment_email.html",
-                subject=f"L'entreprise {employment.company.name} a réactivé votre rattachement à son compte Mobilic",
+                subject=f"L'entreprise {employment.company.name} a réactivé votre rattachement à son compte Tokrize",
                 type_=EmailType.EMPLOYMENT_REATTACHMENT,
                 user=employment.user,
                 company_name=employment.company.name,
@@ -682,7 +683,7 @@ class Mailer:
         self._send_single(
             self._create_message_from_flask_template(
                 "reset_password_email.html",
-                subject="Réinitialisation de votre mot de passe Mobilic",
+                subject="Réinitialisation de votre mot de passe Tokrize",
                 user=user,
                 type_=EmailType.RESET_PASSWORD,
                 first_name=user.first_name,
@@ -711,8 +712,8 @@ class Mailer:
             user=user,
             type_=EmailType.THIRD_PARTY_ACCOUNT_CREATION,
             template="third_party_software_account_creation.html",
-            subject="Valider votre compte Mobilic",
-            help_video_url="https://www.youtube.com/watch?v=M4iHHsNXKUc",
+            subject="Valider votre compte Tokrize",
+            help_video_url=f"{app.config['FRONTEND_URL']}/resources/driver",
         )
 
     def generate_third_party_software_employment_creation_email(
@@ -728,7 +729,7 @@ class Mailer:
             user=user,
             type_=EmailType.THIRD_PARTY_EMPLOYMENT_CREATION,
             template="third_party_software_employment.html",
-            subject="Ouverture d'accès à votre compte Mobilic",
+            subject="Ouverture d'accès à votre compte Tokrize",
             employment_already_exists=False,
         )
 
@@ -745,7 +746,7 @@ class Mailer:
             user=user,
             type_=EmailType.THIRD_PARTY_EMPLOYMENT_ACCESS,
             template="third_party_software_employment.html",
-            subject="Ouverture d'accès à votre compte Mobilic",
+            subject="Ouverture d'accès à votre compte Tokrize",
             employment_already_exists=True,
         )
 
@@ -755,7 +756,7 @@ class Mailer:
         return self._create_message_from_flask_template(
             "team_update_affectation.html",
             type_=EmailType.TEAM_AFFECTATION,
-            subject="Changement d'affectation de groupe Mobilic",
+            subject="Changement d'affectation de groupe Tokrize",
             user=user,
             first_name=user.first_name,
             access_given=access_given,
@@ -769,7 +770,7 @@ class Mailer:
         return self._create_message_from_flask_template(
             "team_colleague_affectation.html",
             type_=EmailType.TEAM_NEW_COLLEAGUE,
-            subject="Ajout d'un responsable dans votre groupe Mobilic",
+            subject="Ajout d'un responsable dans votre groupe Tokrize",
             user=user,
             first_name=user.first_name,
             new_admin_first_name=new_admin.first_name,
@@ -913,7 +914,7 @@ class Mailer:
         self._send_single(
             self._create_message_from_flask_template(
                 template="companies_about_to_lose_certificate.html",
-                subject="Attention, vous risquez de perdre le certificat Mobilic !",
+                subject="Attention, vous risquez de perdre le certificat Tokrize !",
                 company_name=company.name,
                 user=user,
                 attribution_date=attribution_date,
@@ -942,7 +943,7 @@ class Mailer:
         self._send_single(
             self._create_message_from_flask_template(
                 "account_blocked_email.html",
-                subject="Débloquer votre compte Mobilic",
+                subject="Débloquer votre compte Tokrize",
                 user=user,
                 type_=EmailType.BLOCKED_ACCOUNT,
                 first_name=user.first_name,
@@ -957,7 +958,7 @@ class Mailer:
         self._send_single(
             self._create_message_from_flask_template(
                 template="company_without_any_invitation.html",
-                subject="Commencez à utiliser Mobilic en invitant vos salariés !",
+                subject="Commencez à utiliser Tokrize en invitant vos salariés !",
                 employment=employment,
                 user=employment.user,
                 type_=EmailType.COMPANY_WITHOUT_ANY_INVITATION,
@@ -969,50 +970,40 @@ class Mailer:
         )
 
     def send_companies_reminder_no_invitation_email(self, employment):
-        webinars_link = Markup(f"{app.config['FRONTEND_URL']}/#webinaires")
         resources_link = Markup(
             f"{app.config['FRONTEND_URL']}/resources/admin"
         )
         self._send_single(
             self._create_message_from_flask_template(
                 template="company_reminder_no_invitation.html",
-                subject="Rappel : rattachez vos salariés à votre compte Mobilic",
+                subject="Rappel : rattachez vos salariés à votre compte Tokrize",
                 employment=employment,
                 user=employment.user,
                 type_=EmailType.COMPANY_REMINDER_NO_INVITATION,
                 resources_link=resources_link,
-                webinars_link=webinars_link,
             ),
             _apply_whitelist_if_not_prod=True,
         )
 
     def send_companies_with_pending_invitation(self, employment):
-        google_play_link = Markup(
-            f"https://play.google.com/store/apps/details?id=fr.gouv.beta.mobilic.twa&hl=fr"
-        )
         android_install_link = Markup(
-            f"https://www.youtube.com/watch?v=-UlsFtkAw54&ab_channel=Mobilic"
+            f"{app.config['FRONTEND_URL']}/resources/driver"
         )
         iphone_install_link = Markup(
-            f"https://www.youtube.com/watch?v=oVhRVnZ1dVk&ab_channel=Mobilic"
-        )
-        appointment_link = Markup(
-            f"https://meet.brevo.com/raouf-hamitou/rendez-vous-mobilic"
+            f"{app.config['FRONTEND_URL']}/resources/driver"
         )
         self._send_single(
             self._create_message_from_flask_template(
                 template="company_pending_invitation_by_employees.html",
-                subject="Action requise : aidez vos salariés à activer leur compte Mobilic !",
+                subject="Action requise : aidez vos salariés à activer leur compte Tokrize !",
                 employment=employment,
                 user=employment.user,
                 first_name=(
                     employment.user.first_name if employment.user else None
                 ),
                 type_=EmailType.COMPANY_PENDING_INVITATION,
-                google_play_link=google_play_link,
                 android_install_link=android_install_link,
                 iphone_install_link=iphone_install_link,
-                appointment_link=appointment_link,
             ),
             _apply_whitelist_if_not_prod=True,
         )
@@ -1021,7 +1012,7 @@ class Mailer:
         self._send_single(
             self._create_message_from_flask_template(
                 template="company_with_employees_but_with_no_activity.html",
-                subject="Commencez à enregistrer du temps de travail sur Mobilic !",
+                subject="Commencez à enregistrer du temps de travail sur Tokrize !",
                 employment=employment,
                 user=employment.user,
                 type_=EmailType.COMPANY_WITH_EMPLOYEE_BUT_WITHOUT_ACTIVITY,
@@ -1035,7 +1026,7 @@ class Mailer:
         self._send_single(
             self._create_message_from_flask_template(
                 template="company_with_employees_but_with_no_activity.html",
-                subject="Rappel : enregistrez du temps de travail sur Mobilic !",
+                subject="Rappel : enregistrez du temps de travail sur Tokrize !",
                 employment=employment,
                 user=employment.user,
                 type_=EmailType.COMPANY_WITH_EMPLOYEE_BUT_WITHOUT_ACTIVITY_REMINDER,
@@ -1084,7 +1075,7 @@ class Mailer:
         self._send_single(
             self._create_message_from_flask_template(
                 template="cgu_suspended_company.html",
-                subject="Suppression de votre compte entreprise Mobilic",
+                subject="Suppression de votre compte entreprise Tokrize",
                 user=admin,
                 type_=EmailType.COMPANY_SUSPENDED_CGU,
                 release_date=app.config["CGU_RELEASE_DATE"],
@@ -1096,7 +1087,7 @@ class Mailer:
         self._send_single(
             self._create_message_from_flask_template(
                 template="cgu_warning_suspension.html",
-                subject="Votre compte Mobilic sera supprimé dans 72 heures",
+                subject="Votre compte Tokrize sera supprimé dans 72 heures",
                 user=user,
                 type_=EmailType.EXPIRY_WARNING_CGU,
                 is_admin=is_admin,
@@ -1106,12 +1097,12 @@ class Mailer:
         )
 
     def send_email_discover_mobilic(self, to_email, from_company):
-        subject = f"{from_company.usual_name.capitalize()} vous fait découvrir Mobilic !"
+        subject = f"{from_company.usual_name.capitalize()} vous fait découvrir Tokrize !"
         button_link = Markup(
             f"{app.config['FRONTEND_URL']}/?mtm_campaign=mail_bouton_gestionnaire_invite_gestionnaire"
         )
         webinar_button_link = Markup(
-            f"{app.config['FRONTEND_URL']}/?mtm_campaign=mail_bouton_gestionnaire_invite_gestionnaire#webinaires"
+            f"{app.config['FRONTEND_URL']}/resources/home"
         )
 
         self._send_single(
@@ -1142,7 +1133,7 @@ class Mailer:
         self._send_single(
             self._create_message_from_flask_template(
                 template="anonymization_warning_employee.html",
-                subject="Suppression prochaine de votre compte Mobilic",
+                subject="Suppression prochaine de votre compte Tokrize",
                 user=user,
                 type_=EmailType.ANONYMIZATION_WARNING_EMPLOYEE,
                 first_name=user.first_name,
@@ -1249,7 +1240,7 @@ class Mailer:
         self._send_single(
             self._create_message_from_flask_template(
                 "account_activation_reminder_employee_d2.html",
-                subject="N'oubliez pas d'activer votre compte Mobilic",
+                subject="N'oubliez pas d'activer votre compte Tokrize",
                 type_=EmailType.ACTIVATION_REMINDER_EMPLOYEE_D2,
                 user=user,
                 first_name=user.first_name,
@@ -1263,7 +1254,7 @@ class Mailer:
         self._send_single(
             self._create_message_from_flask_template(
                 "account_activation_reminder_employee_d4.html",
-                subject=("Dernier rappel pour activer votre compte Mobilic"),
+                subject=("Dernier rappel pour activer votre compte Tokrize"),
                 type_=EmailType.ACTIVATION_REMINDER_EMPLOYEE_D4,
                 user=user,
                 first_name=user.first_name,
@@ -1278,9 +1269,9 @@ class Mailer:
             self._create_message_from_flask_template(
                 "account_activation_reminder_manager_d2.html",
                 subject=(
-                    "Rappel : activez votre compte Mobilic."
+                    "Rappel : activez votre compte Tokrize."
                     " Il ne vous reste plus qu'une étape pour"
-                    " commencer à utiliser Mobilic :"
+                    " commencer à utiliser Tokrize :"
                     " activer votre compte !"
                 ),
                 type_=EmailType.ACTIVATION_REMINDER_ADMIN_D2,

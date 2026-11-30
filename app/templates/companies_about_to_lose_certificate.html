@@ -3,7 +3,7 @@
 {% block body %}
     <p>Bonjour,</p>
     <p>
-        Vous avez obtenu le certificat Mobilic pour votre entreprise {{company_name}} le {{attribution_date | full_format_day}}, et ce <b>pour une durée de 2 mois</b>.
+        Vous avez obtenu le certificat Tokrize pour votre entreprise {{company_name}} le {{attribution_date | full_format_day}}, et ce <b>pour une durée de 2 mois</b>.
     </p>
     <p>Cependant, nous avons pu constater que, depuis cette date, <b>vous n’aviez pas respecté le(s) critère(s) suivants</b> :</p>
     <ul>
@@ -14,9 +14,9 @@
             <li>Temps de travail modifiés par le gestionnaire</li>
         {% endif %}
     </ul>
-    <p>Vous trouverez dans l’onglet "Certificat" de votre espace Mobilic votre score pour chaque critère.</p>
+    <p>Vous trouverez dans l’onglet "Certificat" de votre espace Tokrize votre score pour chaque critère.</p>
     <p>Afin que nous puissions renouveler votre certificat à la fin de sa période de validité, <b>veillez à y remédier dès réception de ce courriel</b>.</p>
-    <p>Le détail des critères à respecter est disponible sur le lien suivant : <a href="https://faq.mobilic.beta.gouv.fr/usages-et-fonctionnement-de-mobilic-gestionnaire/comment-obtenir-le-certificat-mobilic">Comment obtenir le certificat Mobilic ?</a></p>
-    <p>N’hésitez pas à nous écrire pour toute question à ce sujet sur : <a href="mailto:contact@mobilic.beta.gouv.fr">contact@mobilic.beta.gouv.fr</a>.</p>
-    <p>A bientôt sur Mobilic !</p>
+    <p>Le détail des critères à respecter est disponible sur le lien suivant : <a href="{{ config.FRONTEND_URL }}/resources/home">Comment obtenir le certificat Tokrize ?</a></p>
+    <p>N’hésitez pas à nous écrire pour toute question à ce sujet sur : <a href="mailto:{{ config.MAIL_CONTACT_ADDRESS }}">{{ config.MAIL_CONTACT_ADDRESS }}</a>.</p>
+    <p>A bientôt sur Tokrize !</p>
 {% endblock %}

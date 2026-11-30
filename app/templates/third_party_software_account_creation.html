@@ -2,21 +2,21 @@
 {% import 'button.html' as button %}
 
 {% block subject %}
-Valider votre compte Mobilic
+Valider votre compte Tokrize
 {% endblock %}
 
 {% block body %}
     <p>Bonjour{% if first_name %} {{first_name | capitalize }}{% endif %},</p>
     <p>Votre entreprise <strong>{{company_name | upper}}</strong> a choisi d'utiliser le logiciel
-    <strong>{{software_name}}</strong>, connecté à <strong>Mobilic</strong>, pour le suivi de votre temps de
+    <strong>{{software_name}}</strong>, connecté à <strong>Tokrize</strong>, pour le suivi de votre temps de
     travail, vous évitant ainsi de multiples outils et des saisies manuelles.</p>
-    <p>La création de votre compte Mobilic reste tout de même <strong>indispensable</strong> pour
+    <p>La création de votre compte Tokrize reste tout de même <strong>indispensable</strong> pour
     que vos temps de travail (heures de conduite, de travail, de pause, etc.)
     saisis sur votre logiciel <strong>{{software_name}}</strong> soient automatiquement
-    transmis vers <strong>Mobilic</strong>.</p>
+    transmis vers <strong>Tokrize</strong>.</p>
     <p>Pour finaliser la création de votre compte, cliquez sur le bouton
     ci-dessous et validez votre rattachement :</p>
-    {{button.button('Je crée mon compte Mobilic', validation_link, width=300)}}
+    {{button.button('Je crée mon compte Tokrize', validation_link, width=300)}}
     {% if help_video_url %}
     <p>Besoin d'aide ? Une courte vidéo vous guide pas à pas pour finaliser
     votre inscription, <a href="{{help_video_url}}" target="_blank" rel="noopener noreferrer">cliquez ici</a>.</p>
@@ -27,10 +27,10 @@ Valider votre compte Mobilic
         Conformément à la réglementation en vigueur, tout salarié du transport
         routier léger doit voir son temps de travail, de conduite et de pause
         enregistré de manière obligatoire. Lorsque ce suivi est dématérialisé, il
-        doit être effectué via Mobilic, le service public officiel, afin de
+        doit être effectué via Tokrize, le service public officiel, afin de
         garantir la conformité légale et la transmission correcte des données. Le
         choix de votre entreprise d'utiliser le logiciel <strong>{{software_name}}</strong>
-        connecté à Mobilic vous permet d'éviter d'utiliser plusieurs outils, tout en
+        connecté à Tokrize vous permet d'éviter d'utiliser plusieurs outils, tout en
         respectant vos obligations réglementaires.
     </p>
     <br/>

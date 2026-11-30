@@ -2,6 +2,7 @@ import base64
 import json
 import os
 import secrets
+from urllib.parse import urlsplit
 from datetime import timedelta, datetime
 
 from dotenv import load_dotenv
@@ -10,6 +11,32 @@ if os.environ.get("DOTENV_FILE", False):
     load_dotenv(os.environ.get("DOTENV_FILE"))
 
 MOBILIC_ENV = os.environ.get("MOBILIC_ENV", "dev")
+
+
+def env_bool(name, default=False):
+    value = os.environ.get(name)
+    if value is None or not value.strip():
+        return default
+    value = value.strip().lower()
+    if value in {"1", "true", "yes"}:
+        return True
+    if value in {"0", "false", "no"}:
+        return False
+    raise ValueError(f"{name} must be a boolean")
+
+
+def frontend_redirect_domains():
+    url = urlsplit(os.environ.get("FRONTEND_URL", ""))
+    return {url.hostname} if url.scheme == "https" and url.hostname and not url.username else set()
+
+
+def frontend_cors_origins():
+    url = urlsplit(os.environ.get("FRONTEND_URL", ""))
+    if url.scheme not in {"http", "https"} or not url.hostname or url.username:
+        return []
+    default_port = 443 if url.scheme == "https" else 80
+    port = f":{url.port}" if url.port and url.port != default_port else ""
+    return [f"{url.scheme}://{url.hostname}{port}"]
 
 JWT_SECRET_KEY = os.environ.get("JWT_SECRET_KEY")
 if not JWT_SECRET_KEY and MOBILIC_ENV not in ("dev", "test"):
@@ -55,8 +82,12 @@ class Config:
     MAXIMUM_TIME_AHEAD_FOR_EVENT = timedelta(minutes=5)
     SIREN_API_KEY = os.environ.get("SIREN_API_KEY")
     FRONTEND_URL = os.environ.get("FRONTEND_URL")
+    CORS_ORIGINS = frontend_cors_origins()
     MAILJET_API_KEY = os.environ.get("MAILJET_API_KEY")
     MAILJET_API_SECRET = os.environ.get("MAILJET_API_SECRET")
+    MAIL_SENDER_ADDRESS = os.environ.get("MAIL_SENDER_ADDRESS", "nepasrepondre@tokrize.com")
+    MAIL_CONTACT_ADDRESS = os.environ.get("MAIL_CONTACT_ADDRESS", "contact@tokrize.com")
+    MAIL_SENDER_NAME = "Tokrize Temps Pro"
     S3_ACCESS_KEY = os.environ.get("S3_ACCESS_KEY")
     S3_SECRET_KEY = os.environ.get("S3_SECRET_KEY")
     S3_REGION = os.environ.get("S3_REGION")
@@ -102,6 +133,7 @@ class Config:
     )
     JWT_TOKEN_LOCATION = ["headers", "cookies"]
     JWT_COOKIE_CSRF_PROTECT = False
+    JWT_COOKIE_SAMESITE = "Strict"
     JWT_ACCESS_COOKIE_NAME = "at"
     JWT_ACCESS_COOKIE_PATH = "/api"
     JWT_REFRESH_COOKIE_NAME = "rt"
@@ -114,8 +146,7 @@ class Config:
     )  # 10MB - Protection against oversized payloads (DoS mitigation)
     RESET_PASSWORD_TOKEN_EXPIRATION = timedelta(days=1)
     METABASE_COMPANY_DASHBOARD_BASE_URL = os.environ.get(
-        "METABASE_COMPANY_DASHBOARD_BASE_URL",
-        "https://metabase.mobilic.beta.gouv.fr/dashboard/3?id=",
+        "METABASE_COMPANY_DASHBOARD_BASE_URL"
     )
     USER_READ_TOKEN_EXPIRATION = os.environ.get(
         "USER_READ_TOKEN_EXPIRATION", timedelta(days=7)
@@ -133,17 +164,15 @@ class Config:
     MIN_MINUTES_BETWEEN_ACTIVATION_EMAILS = timedelta(
         minutes=os.environ.get("MIN_MINUTES_BETWEEN_ACTIVATION_EMAILS", 30)
     )
-    ENABLE_NEWSLETTER_SUBSCRIPTION = os.environ.get(
-        "ENABLE_NEWSLETTER_SUBSCRIPTION", False
-    )
+    ENABLE_NEWSLETTER_SUBSCRIPTION = env_bool("ENABLE_NEWSLETTER_SUBSCRIPTION")
 
     APISPEC_FORMAT_RESPONSE = lambda x: x
 
     LIVESTORM_API_TOKEN = os.environ.get("LIVESTORM_API_TOKEN", None)
-    DISABLE_EMAIL = os.environ.get("DISABLE_EMAIL", False)
+    DISABLE_EMAIL = env_bool("DISABLE_EMAIL")
     CONTROL_SIGNING_KEY = os.environ.get("CONTROL_SIGNING_KEY")
     CERTIFICATION_API_KEY = os.environ.get("CERTIFICATION_API_KEY")
-    API_KEY_PREFIX = os.environ.get("API_KEY_PREFIX", "mobilic_live_")
+    API_KEY_PREFIX = os.environ.get("API_KEY_PREFIX", "tokrize_live_")
     NB_BAD_PASSWORD_TRIES_BEFORE_BLOCKING = 10
     COMPANY_EXCLUDE_ONBOARDING_EMAILS = json.loads(
         os.environ.get("COMPANY_EXCLUDE_ONBOARDING_EMAILS", "[]")
@@ -200,10 +229,7 @@ class Config:
     )
 
     # Trusted domains for redirect URL validation
-    TRUSTED_REDIRECT_DOMAINS = {
-        "mobilic.beta.gouv.fr",
-        "mobilic.preprod.beta.gouv.fr",
-    }
+    TRUSTED_REDIRECT_DOMAINS = frontend_redirect_domains()
 
     # Trusted FranceConnect domains for authorization/logout URLs
     TRUSTED_FRANCECONNECT_DOMAINS = {
@@ -222,7 +248,7 @@ class DevConfig(Config):
     MIN_DELAY_BETWEEN_INVITATION_EMAILS = timedelta(
         minutes=os.environ.get("MIN_MINUTES_BETWEEN_INVITATION_EMAILS", 2)
     )
-    API_KEY_PREFIX = os.environ.get("API_KEY_PREFIX", "mobilic_dev_")
+    API_KEY_PREFIX = os.environ.get("API_KEY_PREFIX", "tokrize_dev_")
     BREVO_COMPANY_SUBSCRIBE_LIST = os.environ.get(
         "BREVO_COMPANY_SUBSCRIBE_LIST", 22
     )
@@ -235,15 +261,11 @@ class DevConfig(Config):
         "localhost",
         "127.0.0.1",
         "testdev.localhost",
-        "mobilic.preprod.beta.gouv.fr",
     }
 
 
 class StagingConfig(Config):
-    TRUSTED_REDIRECT_DOMAINS = {
-        "mobilic.preprod.beta.gouv.fr",
-        # Note: Add PR review app domains as needed for future PRs
-    }
+    TRUSTED_REDIRECT_DOMAINS = frontend_redirect_domains()
 
 
 class ReviewConfig(StagingConfig):
@@ -277,18 +299,14 @@ class TestConfig(Config):
 
 
 class ProdConfig(Config):
-    ACCESS_TOKEN_EXPIRATION = timedelta(minutes=960)  # 16h
+    ACCESS_TOKEN_EXPIRATION = timedelta(hours=1)
     MINIMUM_ACTIVITY_DURATION = timedelta(minutes=0)
 
-    TRUSTED_REDIRECT_DOMAINS = {
-        "mobilic.beta.gouv.fr",
-    }
+    TRUSTED_REDIRECT_DOMAINS = frontend_redirect_domains()
 
 
 class SandboxConfig(Config):
     ACCESS_TOKEN_EXPIRATION = timedelta(days=1)
     MINIMUM_ACTIVITY_DURATION = timedelta(minutes=0)
 
-    TRUSTED_REDIRECT_DOMAINS = {
-        "mobilic.preprod.beta.gouv.fr",
-    }
+    TRUSTED_REDIRECT_DOMAINS = frontend_redirect_domains()

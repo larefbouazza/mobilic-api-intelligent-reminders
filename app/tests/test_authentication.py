@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from flask_jwt_extended import decode_token
 from freezegun import freeze_time
 from time import sleep
-from unittest import TestCase, expectedFailure
+from unittest import TestCase
 from unittest.mock import patch
 
 import config
@@ -169,14 +169,15 @@ class TestAuthentication(BaseTest):
             replayed_data = reuse_refresh_token_response.json["data"]["auth"][
                 "refresh"
             ]
-            self.assertEqual(
-                decode_token(replayed_data["refreshToken"])["identity"][
-                    "token"
-                ],
-                decode_token(refresh_response_data["refreshToken"])[
-                    "identity"
-                ]["token"],
-            )
+            with app.app_context():
+                self.assertEqual(
+                    decode_token(replayed_data["refreshToken"])["identity"][
+                        "token"
+                    ],
+                    decode_token(refresh_response_data["refreshToken"])[
+                        "identity"
+                    ]["token"],
+                )
 
         # Replay beyond the grace period : reuse detection revokes the
         # whole descendant chain
@@ -473,7 +474,6 @@ class TestAgentConnectStateVerification(BaseTest):
 
 
 class TestCorsPolicy(TestCase):
-    @expectedFailure
     def test_preflight_does_not_allow_hostile_origin(self):
         """CORS(app) at app/__init__.py:103 has no origin whitelist."""
         with app.test_client() as client:
@@ -497,7 +497,6 @@ class TestCorsPolicy(TestCase):
             "CORS preflight must not reflect an arbitrary hostile origin",
         )
 
-    @expectedFailure
     def test_actual_response_does_not_allow_hostile_origin(self):
         """Cross-origin POST responses must not be readable by any site."""
         with app.test_client() as client:
@@ -607,7 +606,6 @@ class TestOW8LoginUnknownEmail(BaseTest):
 
 
 class TestOW12JwtCookieCsrfProtection(TestCase):
-    @expectedFailure
     def test_cookie_tokens_are_csrf_protected(self):
         """JWT cookies without CSRF protect nor SameSite."""
         from config import ProdConfig
@@ -625,7 +623,6 @@ class TestOW12JwtCookieCsrfProtection(TestCase):
 
 
 class TestOW20ProdAccessTokenExpiration(TestCase):
-    @expectedFailure
     def test_prod_access_token_lifetime_is_short(self):
         """ProdConfig.ACCESS_TOKEN_EXPIRATION is 16h."""
         from config import ProdConfig
