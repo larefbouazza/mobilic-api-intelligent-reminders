@@ -20,3 +20,5 @@ jobs:
       - run: node --test deploy/cloudflare/worker.test.mjs
       - run: node --check deploy/cloudflare/team-worker.mjs
       - run: node --test deploy/cloudflare/team-worker.test.mjs
+      - run: node --check deploy/cloudflare/marketing-worker.mjs
+      - run: node --test deploy/cloudflare/marketing-worker.test.mjs
