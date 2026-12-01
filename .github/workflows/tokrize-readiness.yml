@@ -17,3 +17,18 @@ jobs:
         run: python -m unittest scripts.test_production_check scripts.test_mobilic_client -v
       - name: Compile integration modules
         run: python -m compileall -q integrations scripts/check_mobilic_connection.py
+  container-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build locked production API image
+        run: docker build -f deploy/production/Dockerfile -t tokrize-api:ci .
+      - name: Run isolated checks in production image
+        run: docker run --rm --network none --entrypoint python tokrize-api:ci -m unittest scripts.test_production_check scripts.test_mobilic_client -v
+      - name: Verify runtime executables
+        run: |
+          docker run --rm --network none --entrypoint gunicorn tokrize-api:ci --version
+          docker run --rm --network none --entrypoint celery tokrize-api:ci --version
