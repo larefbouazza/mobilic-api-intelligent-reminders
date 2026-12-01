@@ -32,3 +32,5 @@ jobs:
         run: |
           docker run --rm --network none --entrypoint gunicorn tokrize-api:ci --version
           docker run --rm --network none --entrypoint celery tokrize-api:ci --version
+      - name: Smoke test production startup, PostgreSQL and Redis
+        run: bash deploy/production/smoke-ci.sh
