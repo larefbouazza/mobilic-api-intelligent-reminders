@@ -3,6 +3,8 @@
 Passing this check is not a production-readiness or legal certification.
 """
 import os
+import base64
+import binascii
 import sys
 from urllib.parse import urlsplit
 
@@ -21,11 +23,36 @@ def problems(env):
                 "VAPID_CLAIM_EMAIL"):
         if not env.get(key, "").strip():
             errors.append(f"{key}: missing")
-    frontend = urlsplit(env.get("FRONTEND_URL", ""))
-    if frontend.scheme != "https" or not frontend.hostname or frontend.username:
+    try:
+        frontend = urlsplit(env.get("FRONTEND_URL", ""))
+        frontend_port = frontend.port  # force port validation
+        if (frontend.scheme != "https" or not frontend.hostname or frontend.username
+                or frontend.password or frontend.query or frontend.fragment
+                or frontend.path not in ("", "/")):
+            raise ValueError()
+        if frontend.hostname.endswith("gouv.fr") or frontend.hostname in {"localhost", "127.0.0.1", "::1"}:
+            errors.append("FRONTEND_URL must use the independently operated production domain")
+    except ValueError:
         errors.append("FRONTEND_URL must be an HTTPS origin")
-    elif frontend.hostname.endswith("gouv.fr") or frontend.hostname in {"localhost", "127.0.0.1"}:
-        errors.append("FRONTEND_URL must use the independently operated production domain")
+    secrets = [env.get(key, "") for key in (
+        "JWT_SECRET_KEY", "HASH_ID_SECRET", "HMAC_SIGNING_KEY", "CONTROL_SIGNING_KEY")]
+    if len(set(secrets)) != len(secrets):
+        errors.append("Signing secrets must be independent, not reused")
+    try:
+        totp = base64.b64decode(env.get("TOTP_ENCRYPTION_KEY", ""), altchars=b"-_", validate=True)
+        if len(totp) != 32:
+            raise ValueError()
+    except (ValueError, binascii.Error):
+        errors.append("TOTP_ENCRYPTION_KEY must be a URL-safe base64 Fernet key (32 decoded bytes)")
+    for key, schemes in (("DATABASE_URL", {"postgresql", "postgres"}),
+                         ("CELERY_BROKER_URL", {"redis", "rediss"})):
+        try:
+            value = urlsplit(env.get(key, ""))
+            port = value.port
+            if value.scheme not in schemes or not value.hostname or value.fragment:
+                raise ValueError()
+        except ValueError:
+            errors.append(f"{key}: invalid connection URL")
     for key in ("DISABLE_EMAIL", "DISABLE_PASSWORD_CHECK", "FLASK_DEBUG"):
         if env.get(key, "").strip().lower() not in {"false", "0", "no"}:
             errors.append(f"{key}: explicitly set false")

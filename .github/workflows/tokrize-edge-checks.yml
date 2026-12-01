@@ -1,0 +1,24 @@
+name: Tokrize Cloudflare edge pilot checks
+on:
+  pull_request:
+  push:
+    branches: [main, 'codex/**']
+    paths: ['deploy/cloudflare/**', '.github/workflows/tokrize-edge-checks.yml']
+permissions:
+  contents: read
+jobs:
+  worker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --check deploy/cloudflare/worker.mjs
+      - run: node --test deploy/cloudflare/worker.test.mjs
+      - run: node --check deploy/cloudflare/team-worker.mjs
+      - run: node --test deploy/cloudflare/team-worker.test.mjs
+      - run: node --check deploy/cloudflare/marketing-worker.mjs
+      - run: node --test deploy/cloudflare/marketing-worker.test.mjs

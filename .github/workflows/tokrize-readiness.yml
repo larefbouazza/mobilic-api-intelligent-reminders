@@ -1,0 +1,36 @@
+name: Tokrize integration and configuration checks
+on:
+  push:
+    branches: [main, 'codex/**']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  isolated-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Test outbound transport and production configuration (no network or DB)
+        run: python -m unittest scripts.test_production_check scripts.test_mobilic_client -v
+      - name: Compile integration modules
+        run: python -m compileall -q integrations scripts/check_mobilic_connection.py
+  container-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build locked production API image
+        run: docker build -f deploy/production/Dockerfile -t tokrize-api:ci .
+      - name: Run isolated checks in production image
+        run: docker run --rm --network none --entrypoint python tokrize-api:ci -m unittest scripts.test_production_check scripts.test_mobilic_client -v
+      - name: Verify runtime executables
+        run: |
+          docker run --rm --network none --entrypoint gunicorn tokrize-api:ci --version
+          docker run --rm --network none --entrypoint celery tokrize-api:ci --version
+      - name: Smoke test production startup, PostgreSQL and Redis
+        run: bash deploy/production/smoke-ci.sh
