@@ -49,3 +49,10 @@ test("official path is isolated and assets use the same path",async()=>{
  r=await request(env,"/temps-pro/api/demo/action",{action:"tour",version:0},cookie);assert.equal(r.status,200);assert.equal((await r.json()).kind,"tour");
  assert.equal((await request(env,"/temps-pro-other")).status,404);
 });
+
+test("scheduled cleanup only removes expired synthetic sessions",async()=>{
+ const env=mock();const now=Date.now();
+ env.rows.set("expired",{expires_at:now-1});env.rows.set("active",{expires_at:now+60000});
+ await worker.scheduled({scheduledTime:now},env);
+ assert.equal(env.rows.has("expired"),false);assert.equal(env.rows.has("active"),true);
+});
