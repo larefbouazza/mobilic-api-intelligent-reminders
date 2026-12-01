@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import worker from "./worker.mjs";
+import worker, {allowedPushEndpoint,sendDemoPush} from "./worker.mjs";
 const origin="https://pilot.example";
 function mock(){
   const rows=new Map();
@@ -9,6 +9,8 @@ function mock(){
     async run(){
       if(sql.startsWith("DELETE")){for(const [id,s] of rows)if(s.expires_at<=v[0])rows.delete(id);return {meta:{changes:0}}}
       if(sql.startsWith("INSERT")){if(rows.size>=100)return {meta:{changes:0}};rows.set(v[0],{id:v[0],state:"ready",kind:null,version:0,updated_at:v[1],expires_at:v[2]});return {meta:{changes:1}}}
+      if(sql.includes("SET push_endpoint=?,push_due=?")){const s=rows.get(v[2]);if(!s||(s.push_status||"none")!=="none"||s.expires_at<=v[3])return {meta:{changes:0}};Object.assign(s,{push_endpoint:v[0],push_due:v[1],push_status:"scheduled"});return {meta:{changes:1}}}
+      if(sql.includes("SET push_endpoint=NULL,push_due=NULL,push_status=")){const s=rows.get(v[0]);if(!s||s.push_status!=="scheduled")return {meta:{changes:0}};Object.assign(s,{push_endpoint:null,push_due:null,push_status:"revoked"});return {meta:{changes:1}}}
       if(sql.startsWith("UPDATE")){const s=rows.get(v[4]);if(!s||s.version!==v[5]||s.expires_at<=v[6])return {meta:{changes:0}};Object.assign(s,{state:v[0],kind:v[1],updated_at:v[2],history:v[3],version:s.version+1});return {meta:{changes:1}}}
       throw Error("unexpected SQL");
     }
@@ -65,4 +67,35 @@ test("event history and CSV export are scoped to the session",async()=>{
  r=await request(env,"/temps-pro/api/demo/export",undefined,cookie);assert.equal(r.status,200);assert.match(r.headers.get("content-disposition"),/tokrize-simulation.csv/);assert.match(await r.text(),/DEMO;.*;pause;paused/);
  assert.equal((await request(env,"/temps-pro/api/demo/export")).status,401);
  let other=await request(env,"/temps-pro/api/demo/session",{});let otherCookie=other.headers.get("set-cookie").split(";")[0];assert.doesNotMatch(await (await request(env,"/temps-pro/api/demo/export",undefined,otherCookie)).text(),/;pause;paused/);
+});
+
+test("optional push is one-time, requires a session and a permitted endpoint, and can be canceled",async()=>{
+ const env=mock();env.VAPID_PRIVATE_JWK="configured";env.VAPID_PUBLIC_KEY="public";
+ const endpoint="https://fcm.googleapis.com/fcm/send/synthetic-test-only";
+ let r=await request(env,"/temps-pro/api/demo/session",{});const cookie=r.headers.get("set-cookie").split(";")[0];
+ assert.equal((await request(env,"/temps-pro/api/demo/push",{endpoint})).status,401);
+ assert.equal((await request(env,"/temps-pro/api/demo/push",{endpoint:"https://127.0.0.1/test"},cookie)).status,400);
+ r=await request(env,"/temps-pro/api/demo/push",{endpoint},cookie);assert.equal(r.status,200);assert.equal((await r.json()).pushStatus,"scheduled");
+ assert.equal((await request(env,"/temps-pro/api/demo/push",{endpoint},cookie)).status,409);
+ r=await request(env,"/temps-pro/api/demo/action",{action:"mission",version:0},cookie);assert.equal((await r.json()).pushStatus,"scheduled");
+ r=await request(env,"/temps-pro/api/demo/push-cancel",{},cookie);assert.equal((await r.json()).pushStatus,"revoked");
+ assert.equal([...env.rows.values()][0].push_endpoint,null);
+ assert.equal((await request(env,"/temps-pro/api/demo/push",{endpoint},cookie)).status,409);
+});
+test("push destination validation and ES256 VAPID authentication without actual network",async()=>{
+ for(const bad of ["http://fcm.googleapis.com/fcm/send/x","https://fcm.googleapis.com.evil.example/fcm/send/x","https://fcm.googleapis.com:444/fcm/send/x","https://fcm.googleapis.com/fcm/send/x?redirect=1","https://u@fcm.googleapis.com/fcm/send/x","https://fcm.googleapis.com/other"]){assert.equal(allowedPushEndpoint(bad),null);}
+ const pair=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},true,["sign","verify"]);
+ const privateJwk=await crypto.subtle.exportKey("jwk",pair.privateKey);
+ const raw=new Uint8Array(await crypto.subtle.exportKey("raw",pair.publicKey));
+ const pub=Buffer.from(raw).toString("base64url");
+ const endpoint="https://fcm.googleapis.com/fcm/send/synthetic";
+ let calls=0;
+ const ok=await sendDemoPush(endpoint,{VAPID_PRIVATE_JWK:JSON.stringify(privateJwk),VAPID_PUBLIC_KEY:pub},async(url,opts)=>{
+  calls++;assert.equal(url,endpoint);assert.equal(opts.redirect,"error");assert.equal(opts.headers.TTL,"300");assert.equal(opts.body.length,0);
+  const auth=opts.headers.Authorization.match(/^vapid t=([^,]+), k=(.+)$/);assert.equal(auth[2],pub);
+  const [h,p,s]=auth[1].split(".");const claims=JSON.parse(Buffer.from(p,"base64url").toString());assert.equal(claims.aud,"https://fcm.googleapis.com");
+  assert.ok(await crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},pair.publicKey,Buffer.from(s,"base64url"),new TextEncoder().encode(h+"."+p)));
+  return {status:201};
+ });
+ assert.equal(ok,true);assert.equal(calls,1);
 });
