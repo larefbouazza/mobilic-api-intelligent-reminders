@@ -18,3 +18,5 @@ jobs:
           node-version: '24'
       - run: node --check deploy/cloudflare/worker.mjs
       - run: node --test deploy/cloudflare/worker.test.mjs
+      - run: node --check deploy/cloudflare/team-worker.mjs
+      - run: node --test deploy/cloudflare/team-worker.test.mjs
