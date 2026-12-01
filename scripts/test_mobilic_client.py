@@ -1,4 +1,5 @@
 import json
+from http.client import IncompleteRead, RemoteDisconnected
 import unittest
 from unittest.mock import Mock
 from urllib.error import HTTPError, URLError
@@ -129,3 +130,22 @@ class TestMobilicClient(unittest.TestCase):
         with self.assertRaises(ValueError):
             client.log_activity(7, "PAUSE", 1700000000)
         opener.open.assert_not_called()
+
+    def test_interrupted_mutation_response_requires_reconciliation(self):
+        for error in (IncompleteRead(b"partial"), RemoteDisconnected("interrupted")):
+            client, opener = self.client()
+            opener.open.return_value.read = Mock(side_effect=error)
+            with self.assertRaises(MobilicError) as raised:
+                client.create_mission(10, "Test")
+            self.assertEqual(raised.exception.code, "transport_error")
+            self.assertTrue(raised.exception.uncertain)
+            self.assertEqual(opener.open.call_count, 1)
+
+    def test_rate_limited_mutation_never_assumes_no_write(self):
+        client, opener = self.client()
+        opener.open.side_effect = HTTPError(client.endpoint, 429, "private", {}, None)
+        with self.assertRaises(MobilicError) as raised:
+            client.end_mission(7, 1700000200)
+        self.assertEqual(raised.exception.code, "rate_limited")
+        self.assertTrue(raised.exception.uncertain)
+        self.assertEqual(opener.open.call_count, 1)
