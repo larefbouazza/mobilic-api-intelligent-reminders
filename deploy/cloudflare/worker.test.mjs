@@ -9,7 +9,7 @@ function mock(){
     async run(){
       if(sql.startsWith("DELETE")){for(const [id,s] of rows)if(s.expires_at<=v[0])rows.delete(id);return {meta:{changes:0}}}
       if(sql.startsWith("INSERT")){if(rows.size>=100)return {meta:{changes:0}};rows.set(v[0],{id:v[0],state:"ready",kind:null,version:0,updated_at:v[1],expires_at:v[2]});return {meta:{changes:1}}}
-      if(sql.startsWith("UPDATE")){const s=rows.get(v[3]);if(!s||s.version!==v[4]||s.expires_at<=v[5])return {meta:{changes:0}};Object.assign(s,{state:v[0],kind:v[1],updated_at:v[2],version:s.version+1});return {meta:{changes:1}}}
+      if(sql.startsWith("UPDATE")){const s=rows.get(v[4]);if(!s||s.version!==v[5]||s.expires_at<=v[6])return {meta:{changes:0}};Object.assign(s,{state:v[0],kind:v[1],updated_at:v[2],history:v[3],version:s.version+1});return {meta:{changes:1}}}
       throw Error("unexpected SQL");
     }
   }},async first(){if(sql.startsWith("SELECT 1"))return null;throw Error("unexpected SQL")}}}}};
@@ -55,4 +55,14 @@ test("scheduled cleanup only removes expired synthetic sessions",async()=>{
  env.rows.set("expired",{expires_at:now-1});env.rows.set("active",{expires_at:now+60000});
  await worker.scheduled({scheduledTime:now},env);
  assert.equal(env.rows.has("expired"),false);assert.equal(env.rows.has("active"),true);
+});
+
+test("event history and CSV export are scoped to the session",async()=>{
+ const env=mock();
+ let r=await request(env,"/temps-pro/api/demo/session",{});const cookie=r.headers.get("set-cookie").split(";")[0];assert.deepEqual((await r.json()).history,[]);
+ r=await request(env,"/temps-pro/api/demo/action",{action:"mission",version:0},cookie);let s=await r.json();assert.equal(s.history.length,1);assert.equal(s.history[0].action,"mission");assert.ok(Number.isInteger(s.history[0].at));
+ r=await request(env,"/temps-pro/api/demo/action",{action:"pause",version:1},cookie);assert.equal((await r.json()).history.length,2);
+ r=await request(env,"/temps-pro/api/demo/export",undefined,cookie);assert.equal(r.status,200);assert.match(r.headers.get("content-disposition"),/tokrize-simulation.csv/);assert.match(await r.text(),/DEMO;.*;pause;paused/);
+ assert.equal((await request(env,"/temps-pro/api/demo/export")).status,401);
+ let other=await request(env,"/temps-pro/api/demo/session",{});let otherCookie=other.headers.get("set-cookie").split(";")[0];assert.doesNotMatch(await (await request(env,"/temps-pro/api/demo/export",undefined,otherCookie)).text(),/;pause;paused/);
 });
