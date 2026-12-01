@@ -39,3 +39,13 @@ test("reject cross-origin writes, personal data and oversized input",async()=>{
  assert.equal((await request(env,"/api/demo/session",{x:"a".repeat(300)})).status,413);
  assert.equal(env.rows.size,0);
 });
+
+test("official path is isolated and assets use the same path",async()=>{
+ const env=mock();
+ let r=await request(env,"/temps-pro");assert.equal(r.status,308);assert.equal(r.headers.get("location"),"/temps-pro/");
+ r=await request(env,"/temps-pro/");assert.equal(r.status,200);const html=await r.text();assert.match(html,/src="\/temps-pro\/app.js"/);assert.match(html,/href="\/temps-pro\/style.css"/);assert.match(html,/test-reminder/);
+ r=await request(env,"/temps-pro/app.js");assert.equal(r.status,200);assert.match(await r.text(),/fetch\(base\+path/);
+ r=await request(env,"/temps-pro/api/demo/session",{});assert.equal(r.status,201);const cookie=r.headers.get("set-cookie").split(";")[0];
+ r=await request(env,"/temps-pro/api/demo/action",{action:"tour",version:0},cookie);assert.equal(r.status,200);assert.equal((await r.json()).kind,"tour");
+ assert.equal((await request(env,"/temps-pro-other")).status,404);
+});
