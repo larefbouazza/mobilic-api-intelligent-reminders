@@ -1,0 +1,19 @@
+name: Tokrize integration and configuration checks
+on:
+  push:
+    branches: [main, 'codex/**']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  isolated-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Test outbound transport and production configuration (no network or DB)
+        run: python -m unittest scripts.test_production_check scripts.test_mobilic_client -v
+      - name: Compile integration modules
+        run: python -m compileall -q integrations scripts/check_mobilic_connection.py

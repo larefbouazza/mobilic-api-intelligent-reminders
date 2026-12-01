@@ -3,7 +3,31 @@
 Status: **NOT OPEN FOR REAL COMPANY DATA**. Source changes and local tests do
 not mean the complete service is deployed. The public site remains a demo.
 
-## Current verified state — 2026-12-01
+## Latest live inspection — 2026-12-01, this review supersedes older infrastructure notes
+
+- The configured domain is **tokrize.com** (with an e), not tokriz.com.
+  HTTPS GET to tokrize.com returned the static simulation. Sites project
+  `appgprj_6b0c95d0547881919954faa5a2248ab0` has published version 7, a 10-file
+  archive, and points at the static demo build. The current manifest selects
+  `dist/`, not the complete React application's `build/`.
+- The current Cloudflare connection now exposes the **tokrize.com** zone and
+  a **tokrize-service** Worker. The earlier assessment below is historical.
+  Both `tokrize.com/api/*` and `www.tokrize.com/api/*` route to that Worker.
+  `/api/health` returned `{ok:true,requests:true,login:true,stripe:true,paypal:false}`.
+  This is evidence of a separate service, not of Flask activity synchronization,
+  live billing functionality, or official Mobilic access. Worker binding names
+  include D1, authentication, mail and payment settings; secret values were
+  not read. Full deployed Worker source was not inspected.
+- No official Mobilic integration exists in the reviewed GitHub code. The new
+  `integrations/mobilic` adapter is preparatory; see `MOBILIC-INTEGRATION.md`
+  for the application work and external acceptance still required.
+- Cloudflare Containers read access returned an explicit Workers Paid plan
+  requirement. No plan, hosting, DNS or existing Worker was changed.
+- A separate-host full-stack deployment recipe now exists in `production/`.
+  It is not a live deployment. It deliberately avoids replacing the existing
+  root-domain Worker routes. Actual hosting access is still required.
+
+## Earlier recorded state — 2026-12-01
 
 - The independent Neon project `tokrize-production` (`polished-bonus-56833458`)
   exists in the Tokrize-owned Neon organization, in `aws-eu-central-1`.
@@ -16,7 +40,7 @@ not mean the complete service is deployed. The public site remains a demo.
   creation, email activation, password reset, invitations, push delivery and
   scheduled reminders are not yet available on the public site.
 
-## Cloudflare route assessment — 2026-12-01
+## Earlier Cloudflare route assessment — superseded above
 
 - The connected Cloudflare account exposes Workers resources belonging to
   HalaliWeb, not an independent Tokrize zone or Worker. No Cloudflare resource
@@ -101,3 +125,21 @@ storage, encryption, retention policy or disaster-recovery time.
 No software test or string search guarantees legal compliance or store approval.
 An independent review must use the actual company deployment and documents.
 
+
+## Verification for the deployment/integration preparation change
+
+- 24 isolated Python tests passed: official transport headers, sandbox default,
+  explicit production gate, blocked redirects, revoked access, rate limits,
+  invalid/partial responses, ambiguous writes without automatic retry, activity
+  variables, and production configuration validation. These use mocked HTTP.
+- `python -m compileall` passed for the new integration and connection probe.
+- Full frontend build passed with Node 24.22.3 and pnpm 10.24.0, using the frozen
+  lockfile. The vendor bundle is still large (2.14 MB gzip); lazy-loading and
+  removal of unused inherited tools should be a separate measured improvement.
+- Static demo packaging passed (9 files); no demo publication was performed.
+- Compose YAML parsed, with API/Redis unexposed and migrations behind an explicit
+  maintenance profile. Docker is unavailable in this review environment, so
+  image build, Python 3.13 full API startup and live containers remain untested.
+- Missing official credentials cause the read-only connection probe to exit
+  without an API request. No official sandbox/production record was created.
+- No real company data, paid plan, DNS routes or production deployment changed.

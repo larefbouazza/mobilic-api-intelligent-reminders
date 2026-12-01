@@ -12,3 +12,10 @@ venv
 **/__pycache__
 
 stats
+
+# Private deployment configuration and backups
+.env.*
+!.env.example
+deploy/production/*.env
+*.dump
+backups/

@@ -1,0 +1,62 @@
+name: tokrize-full-app
+x-api: &api
+  build:
+    context: ../..
+    dockerfile: deploy/production/Dockerfile
+  image: tokrize-api:local
+  env_file: runtime.env
+  restart: unless-stopped
+  init: true
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  depends_on:
+    redis:
+      condition: service_healthy
+
+services:
+  web:
+    <<: *api
+    expose: ["8000"]
+  worker:
+    <<: *api
+    command: [celery, --app=app.celery, worker, -Q, celery, --loglevel=info, --concurrency=1, --max-tasks-per-child=500]
+  exports:
+    <<: *api
+    command: [celery, --app=app.celery, worker, -Q, exports, --loglevel=info, --concurrency=1, --max-tasks-per-child=500]
+  clock:
+    <<: *api
+    command: [celery, --app=app.celery, beat, --loglevel=info, --schedule=/state/celerybeat-schedule]
+    volumes: [beat_state:/state]
+  migrate:
+    <<: *api
+    profiles: [maintenance]
+    restart: "no"
+    command: [flask, --app=app, db, upgrade]
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: [redis-server, --appendonly, "yes"]
+    volumes: [redis_data:/data]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    # No host port: only containers in this project's network can access it.
+  proxy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN to the isolated full-app domain}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${TOKRIZE_FRONTEND_BUILD:?Set absolute path to the reviewed frontend build}:/srv:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [web]
+volumes:
+  redis_data:
+  beat_state:
+  caddy_data:
+  caddy_config:
