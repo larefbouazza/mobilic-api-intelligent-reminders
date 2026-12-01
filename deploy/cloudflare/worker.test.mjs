@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import worker from "./worker.mjs";
+const origin="https://pilot.example";
+function mock(){
+  const rows=new Map();
+  return {rows,DB:{prepare(sql){return {bind(...v){return {
+    async first(){if(sql.startsWith("SELECT 1"))return null;const s=rows.get(v[0]);return s&&s.expires_at>v[1]?{...s}:null},
+    async run(){
+      if(sql.startsWith("DELETE")){for(const [id,s] of rows)if(s.expires_at<=v[0])rows.delete(id);return {meta:{changes:0}}}
+      if(sql.startsWith("INSERT")){if(rows.size>=100)return {meta:{changes:0}};rows.set(v[0],{id:v[0],state:"ready",kind:null,version:0,updated_at:v[1],expires_at:v[2]});return {meta:{changes:1}}}
+      if(sql.startsWith("UPDATE")){const s=rows.get(v[3]);if(!s||s.version!==v[4]||s.expires_at<=v[5])return {meta:{changes:0}};Object.assign(s,{state:v[0],kind:v[1],updated_at:v[2],version:s.version+1});return {meta:{changes:1}}}
+      throw Error("unexpected SQL");
+    }
+  }},async first(){if(sql.startsWith("SELECT 1"))return null;throw Error("unexpected SQL")}}}}};
+}
+async function request(env,path,body,cookie,overrides={}){
+  const headers={...(cookie?{Cookie:cookie}:{}),...(body===undefined?{}:{Origin:origin,"Content-Type":"application/json"}),...overrides};
+  return worker.fetch(new Request(origin+path,{method:body===undefined?"GET":"POST",headers,body:body===undefined?undefined:JSON.stringify(body)}),env);
+}
+test("health and no real synchronization",async()=>{const r=await request(mock(),"/api/health");assert.equal(r.status,200);assert.equal((await r.json()).officialSync,false)});
+test("session isolation, ordered actions and stale retry rejection",async()=>{
+ const env=mock();assert.equal((await request(env,"/api/demo/session")).status,401);
+ let r=await request(env,"/api/demo/session",{});assert.equal(r.status,201);
+ const cookie=r.headers.get("set-cookie").split(";")[0];assert.match(r.headers.get("set-cookie"),/HttpOnly; SameSite=Strict/);
+ assert.equal((await request(env,"/api/demo/action",{action:"pause",version:0},cookie)).status,400);
+ r=await request(env,"/api/demo/action",{action:"mission",version:0},cookie);assert.equal((await r.json()).state,"working");
+ assert.equal((await request(env,"/api/demo/action",{action:"pause",version:0},cookie)).status,409);
+ for(const [action,version,state] of [["pause",1,"paused"],["resume",2,"working"],["end",3,"ended"]]){
+  r=await request(env,"/api/demo/action",{action,version},cookie);assert.equal(r.status,200);assert.equal((await r.json()).state,state);
+ }
+ assert.equal((await request(env,"/api/demo/session")).status,401);
+ const other=await request(env,"/api/demo/session",{});assert.equal((await other.json()).state,"ready");
+ assert.equal((await (await request(env,"/api/demo/session",undefined,cookie)).json()).state,"ended");
+});
+test("reject cross-origin writes, personal data and oversized input",async()=>{
+ const env=mock();assert.equal((await request(env,"/api/demo/session",{},undefined,{Origin:"https://other.example"})).status,403);
+ assert.equal((await request(env,"/api/demo/session",{name:"fake"})).status,400);
+ assert.equal((await request(env,"/api/demo/session",{x:"a".repeat(300)})).status,413);
+ assert.equal(env.rows.size,0);
+});
