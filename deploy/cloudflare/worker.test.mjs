@@ -1,14 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { Script } from "node:vm";
 import worker, {allowedPushEndpoint,sendDemoPush} from "./worker.mjs";
 const origin="https://pilot.example";
 function mock(){
   const rows=new Map();
   return {rows,DB:{prepare(sql){return {bind(...v){return {
+    async all(){if(sql.startsWith("SELECT id,push_endpoint"))return {results:[...rows.values()].filter(s=>s.push_status==="scheduled"&&s.push_due<=v[0]&&s.expires_at>v[1]).slice(0,3).map(s=>({id:s.id,push_endpoint:s.push_endpoint}))};throw Error("unexpected query");},
     async first(){if(sql.startsWith("SELECT 1"))return null;const s=rows.get(v[0]);return s&&s.expires_at>v[1]?{...s}:null},
     async run(){
       if(sql.startsWith("DELETE")){for(const [id,s] of rows)if(s.expires_at<=v[0])rows.delete(id);return {meta:{changes:0}}}
       if(sql.startsWith("INSERT")){if(rows.size>=100)return {meta:{changes:0}};rows.set(v[0],{id:v[0],state:"ready",kind:null,version:0,updated_at:v[1],expires_at:v[2]});return {meta:{changes:1}}}
+      if(sql.includes("SET push_status=\'attempted\'")){const s=rows.get(v[0]);if(!s||s.push_status!=="scheduled"||s.expires_at<=v[1])return {meta:{changes:0}};Object.assign(s,{push_status:"attempted",push_endpoint:null,push_due:null});return {meta:{changes:1}}}
+      if(sql.includes("SET push_status=?")){const s=rows.get(v[1]);if(!s||s.push_status!=="attempted")return {meta:{changes:0}};s.push_status=v[0];return {meta:{changes:1}}}
       if(sql.includes("SET push_endpoint=?,push_due=?")){const s=rows.get(v[2]);if(!s||(s.push_status||"none")!=="none"||s.expires_at<=v[3])return {meta:{changes:0}};Object.assign(s,{push_endpoint:v[0],push_due:v[1],push_status:"scheduled"});return {meta:{changes:1}}}
       if(sql.includes("SET push_endpoint=NULL,push_due=NULL,push_status=")){const s=rows.get(v[0]);if(!s||s.push_status!=="scheduled")return {meta:{changes:0}};Object.assign(s,{push_endpoint:null,push_due:null,push_status:"revoked"});return {meta:{changes:1}}}
       if(sql.startsWith("UPDATE")){const s=rows.get(v[4]);if(!s||s.version!==v[5]||s.expires_at<=v[6])return {meta:{changes:0}};Object.assign(s,{state:v[0],kind:v[1],updated_at:v[2],history:v[3],version:s.version+1});return {meta:{changes:1}}}
@@ -98,4 +102,20 @@ test("push destination validation and ES256 VAPID authentication without actual 
   return {status:201};
  });
  assert.equal(ok,true);assert.equal(calls,1);
+});
+
+test("client and notification service worker parse as JavaScript",async()=>{
+ const env=mock();
+ for(const path of ["/temps-pro/app.js","/temps-pro/notification-sw.js"]){const r=await request(env,path);assert.equal(r.status,200);assert.doesNotThrow(()=>new Script(""));new Script(await r.text());}
+});
+test("scheduled delivery is claimed once and removes the endpoint",async()=>{
+ const env=mock(),now=Date.now();
+ const keys=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},true,["sign","verify"]);
+ env.VAPID_PRIVATE_JWK=JSON.stringify(await crypto.subtle.exportKey("jwk",keys.privateKey));
+ env.VAPID_PUBLIC_KEY=Buffer.from(await crypto.subtle.exportKey("raw",keys.publicKey)).toString("base64url");
+ env.rows.set("due",{id:"due",push_status:"scheduled",push_endpoint:"https://fcm.googleapis.com/fcm/send/synthetic",push_due:now-1,expires_at:now+60000});
+ const original=globalThis.fetch;let calls=0;
+ globalThis.fetch=async()=>{calls++;return {status:201};};
+ try{await worker.scheduled({scheduledTime:now},env);await worker.scheduled({scheduledTime:now},env);}finally{globalThis.fetch=original;}
+ assert.equal(calls,1);assert.equal(env.rows.get("due").push_status,"accepted");assert.equal(env.rows.get("due").push_endpoint,null);
 });
