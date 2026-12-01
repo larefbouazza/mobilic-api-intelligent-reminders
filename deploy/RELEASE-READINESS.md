@@ -3,13 +3,27 @@
 Status: **NOT OPEN FOR REAL COMPANY DATA**. Source changes and local tests do
 not mean the complete service is deployed. The public site remains a demo.
 
+## Current verified state — 2026-12-01
+
+- The independent Neon project `tokrize-production` (`polished-bonus-56833458`)
+  exists in the Tokrize-owned Neon organization, in `aws-eu-central-1`.
+- The production schema migrations were applied successfully through revision
+  `9d1e4f7a2c6b` on the Tokrize branch. The database password was rotated after
+  setup and is not stored in this repository.
+- The public static Tokrize site is deployed at https://tokrize.com.
+- No production Flask API, Redis service, Celery processes, or
+  `api.tokrize.com` DNS record is currently live. Consequently real account
+  creation, email activation, password reset, invitations, push delivery and
+  scheduled reminders are not yet available on the public site.
+
 ## Confirmed infrastructure blocker
 
 The authenticated Infomaniak account's VPS list displayed “Vous n'avez aucun
 VPS” on 2026-11-30. The domain dashboard showed external DNS management.
-No server was ordered, contract accepted, DNS changed or production database
-created in this preparation. A domain and kSuite are not evidence of an API
-server. Budget/plan and actual server access are still needed.
+No independent application server has been provisioned, no contract has been
+accepted, and no Tokrize DNS record has been changed. A domain and kSuite are
+not evidence of an API server. An independent server/hosting account and its
+actual access are still needed; do not use HalaliWeb infrastructure.
 
 ## Local recovery evidence
 
@@ -37,9 +51,9 @@ storage, encryption, retention policy or disaster-recovery time.
 5. Back up the database before running `flask --app app db upgrade`. On a new
    empty installation initialize reference/regulation data using reviewed seed
    procedures; never load synthetic pilot users into production.
-6. Run the `web`, `worker`, `clock` and `workerexports` processes from `Procfile`
-   under a process supervisor, with exactly one clock. The existing Docker
-   Compose file is for development and is not a production deployment recipe.
+6. Run the `web`, `worker`, `clock` and `workerexports` processes from
+   `Procfile` under a process supervisor, with exactly one clock. The existing
+   Docker Compose file is for development and is not a production deployment recipe.
 7. Serve the frontend `build/` through HTTPS and route `/api/` to the backend,
    stripping the `/api` prefix. Preserve cookies. Do not use the pilot gateway
    as a production server. Test renewal of certificates and service restarts.
