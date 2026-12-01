@@ -16,6 +16,18 @@ not mean the complete service is deployed. The public site remains a demo.
   creation, email activation, password reset, invitations, push delivery and
   scheduled reminders are not yet available on the public site.
 
+## Cloudflare route assessment — 2026-12-01
+
+- The connected Cloudflare account exposes Workers resources belonging to
+  HalaliWeb, not an independent Tokrize zone or Worker. No Cloudflare resource
+  was created, changed, or deleted for this project.
+- Read-only checks for Cloudflare Containers and Hyperdrive returned
+  `403 Authentication error`. Workers alone cannot run this Flask application,
+  its Redis broker, and its Celery processes.
+- Do not deploy Tokrize into the HalaliWeb Cloudflare account. A separate
+  Cloudflare account with the required product permissions and a Tokrize DNS
+  zone, or an independent Linux/container host with Redis, is still required.
+
 ## Confirmed infrastructure blocker
 
 The authenticated Infomaniak account's VPS list displayed “Vous n'avez aucun
@@ -51,9 +63,9 @@ storage, encryption, retention policy or disaster-recovery time.
 5. Back up the database before running `flask --app app db upgrade`. On a new
    empty installation initialize reference/regulation data using reviewed seed
    procedures; never load synthetic pilot users into production.
-6. Run the `web`, `worker`, `clock` and `workerexports` processes from
-   `Procfile` under a process supervisor, with exactly one clock. The existing
-   Docker Compose file is for development and is not a production deployment recipe.
+6. Run the `web`, `worker`, `clock` and `workerexports` processes from `Procfile`
+   under a process supervisor, with exactly one clock. The existing Docker
+   Compose file is for development and is not a production deployment recipe.
 7. Serve the frontend `build/` through HTTPS and route `/api/` to the backend,
    stripping the `/api` prefix. Preserve cookies. Do not use the pilot gateway
    as a production server. Test renewal of certificates and service restarts.
@@ -88,3 +100,4 @@ storage, encryption, retention policy or disaster-recovery time.
 
 No software test or string search guarantees legal compliance or store approval.
 An independent review must use the actual company deployment and documents.
+
