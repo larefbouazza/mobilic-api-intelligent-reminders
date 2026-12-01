@@ -3,7 +3,7 @@ services:
     container_name: mobilic-flask
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: dockerfile
     ports: 
       - "5000:5000"
     environment:
@@ -22,7 +22,7 @@ services:
   # celery-worker:
   #   build:
   #     context: .
-  #     dockerfile: Dockerfile
+  #     dockerfile: dockerfile
   #   environment:
   #     FLASK_APP: app:app
   #     FLASK_DEBUG: "1"
@@ -69,3 +69,4 @@ services:
 
 volumes:
   mobilic-postgresql-data:
+
