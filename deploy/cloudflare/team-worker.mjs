@@ -1,5 +1,5 @@
 const prefix="/temps-pro/equipe";
-const cookieName="__Secure-tokrize-team";
+const cookieName="__Host-tokrize-team";
 const TTL=86400000;
 const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","X-Robots-Tag":"noindex, nofollow","Content-Security-Policy":"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"};
 const response=(body,status=200,extra={})=>new Response(body,{status,headers:{...headers,...extra}});
@@ -10,7 +10,7 @@ const secret=()=>hex(crypto.getRandomValues(new Uint8Array(32)));
 const hash=async s=>hex(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s)));
 const valid=s=>typeof s==="string"&&/^[a-f0-9]{64}$/.test(s);
 const validId=s=>typeof s==="string"&&/^[a-f0-9-]{36}$/.test(s);
-const cookie=(s,max=86400)=>cookieName+"="+s+"; Secure; HttpOnly; SameSite=Strict; Path="+prefix+"/; Max-Age="+max;
+const cookie=(s,max=86400)=>cookieName+"="+s+"; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age="+max;
 const transitions={ready:{mission:"working",tour:"working",off:"off"},working:{pause:"paused",end:"ended"},paused:{resume:"working",end:"ended"},ended:{},off:{}};
 const memberView=m=>({id:m.id,state:m.state,version:m.version,active:!!m.active,history:JSON.parse(m.history),updatedAt:m.updated_at});
 async function actorFor(db,token,now=Date.now()){
@@ -44,7 +44,7 @@ function makeButton(label,fn){const b=document.createElement("button");b.type="b
 function showKey(title,key){$("credential-title").textContent=title;$("credential-value").value=key;$("credential").hidden=false;}
 function hideKey(){$("credential-value").value="";$("credential").hidden=true;}
 async function refresh(){me=await call("me");$("guest").hidden=!!me;$("account").hidden=!me;$("manager").hidden=me?.role!=="manager";$("worker").hidden=me?.role!=="worker";if(!me){hideKey();return;}$("role").textContent=me.role==="manager"?"Responsable de test":"Salarié de test";$("team").textContent="Entreprise fictive : "+me.teamId;
-if(me.role==="manager"){const d=await call("dashboard");$("members").replaceChildren();$("invitations").replaceChildren();for(const m of d.members){const li=document.createElement("li");li.textContent="Salarié "+m.id.slice(0,8)+" — "+(m.active?labels[m.state]:"Accès retiré");if(m.active)li.append(makeButton("Retirer l’accès",async()=>{await call("revoke-member",{id:m.id});await refresh();}));$("members").append(li);}
+if(me.role==="manager"){const d=await call("dashboard");$("members").replaceChildren();$("invitations").replaceChildren();for(const m of d.members){const li=document.createElement("li");li.textContent="Salarié "+m.id.slice(0,8)+" — "+(m.active?labels[m.state]:"Accès retiré");if(m.active)li.append(makeButton("Retirer l’accès",async()=>{await call("revoke-member",{id:m.id});await refresh();}));const details=document.createElement("details"),summary=document.createElement("summary"),journal=document.createElement("ol");summary.textContent="Journal de simulation ("+m.history.length+")";for(const e of m.history){const event=document.createElement("li");event.textContent=new Date(e.at).toLocaleString("fr-FR")+" — "+e.action;journal.append(event);}details.append(summary,journal);li.append(details);$("members").append(li);}
 for(const inv of d.invites){const li=document.createElement("li");li.textContent="Invitation "+inv.id.slice(0,8)+" — "+inv.status;if(inv.status==="available")li.append(makeButton("Annuler",async()=>{await call("revoke-invite",{id:inv.id});await refresh();}));$("invitations").append(li);}}
 else{$("work-state").textContent=labels[me.member.state];$("actions").replaceChildren();$("journal").replaceChildren();for(const [a,label] of actions[me.member.state])$("actions").append(makeButton(label,async()=>{await call("action",{action:a,version:me.member.version});await refresh();}));for(const e of me.member.history){const li=document.createElement("li");li.textContent=new Date(e.at).toLocaleString("fr-FR")+" — "+e.action;$("journal").append(li);}}}
 bind("create",async()=>{const r=await call("create",{demo:true});await refresh();showKey("Clé du responsable",r.key);});
@@ -60,7 +60,7 @@ export default {
  async fetch(req,env){
  try{
  const u=new URL(req.url),now=Date.now(),db=env.DB;
- if(u.pathname===prefix)return response(null,308,{Location:prefix+"/"});
+ if(u.pathname===prefix&&req.method==="GET")return response(null,308,{Location:prefix+"/"});
  if(!u.pathname.startsWith(prefix+"/"))return error("not_found",404);
  const p=u.pathname.slice(prefix.length),method=req.method;
  if(method==="GET"&&p==="/")return response(page,200,{"Content-Type":"text/html; charset=utf-8"});
