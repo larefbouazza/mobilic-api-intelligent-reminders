@@ -5,6 +5,7 @@ supply official IDs, verify consent and persist acknowledgements. In particular,
 a timeout after a mutation is ambiguous: NEVER blindly retry it.
 """
 import json
+from http.client import HTTPException
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -68,9 +69,9 @@ class MobilicClient:
             if exc.code in (401, 403):
                 raise MobilicError("access_denied") from None
             if exc.code == 429:
-                raise MobilicError("rate_limited") from None
+                raise MobilicError("rate_limited", uncertain=mutation) from None
             raise MobilicError("http_error", uncertain=mutation) from None
-        except (URLError, OSError, TimeoutError):
+        except (URLError, OSError, HTTPException):
             raise MobilicError("transport_error", uncertain=mutation) from None
         if len(raw) > MAX_RESPONSE_BYTES:
             raise MobilicError("response_too_large", uncertain=mutation)
